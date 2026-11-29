@@ -1,5 +1,7 @@
 node_modules/
+dist/
 .env
 node-api/.env
+react-app/.env
 *.log
 .DS_Store

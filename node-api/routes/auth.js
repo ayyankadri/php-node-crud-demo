@@ -12,8 +12,8 @@ router.post('/login', async (req, res) => {
     }
 
     try {
-        const [rows] = await pool.query(
-            'SELECT id, name, email, password, role FROM users WHERE email = ? LIMIT 1',
+        const { rows } = await pool.query(
+            'SELECT id, name, email, password, role FROM users WHERE email = $1 LIMIT 1',
             [email]
         );
 

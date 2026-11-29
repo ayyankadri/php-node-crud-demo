@@ -16,15 +16,8 @@ function verifyToken(req, res, next) {
     }
 }
 
-// Allows requests either from a logged-in user with an allowed role,
-// or from the trusted PHP backend presenting the shared service API key.
 function allowRoles(...roles) {
     return (req, res, next) => {
-        const serviceKey = req.headers['x-service-key'];
-        if (serviceKey && serviceKey === process.env.SERVICE_API_KEY) {
-            return next();
-        }
-
         if (!req.user) {
             return res.status(401).json({ error: 'Not authenticated' });
         }
