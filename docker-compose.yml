@@ -1,0 +1,55 @@
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-crud_demo}
+    ports:
+      - "${MYSQL_PORT:-3307}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  node-api:
+    build: ./node-api
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-root}
+      DB_NAME: ${DB_NAME:-crud_demo}
+      JWT_SECRET: ${JWT_SECRET:-change_this_secret_in_production}
+      SERVICE_API_KEY: ${SERVICE_API_KEY:-change_this_service_key_in_production}
+      PORT: 4000
+    ports:
+      - "${NODE_API_PORT:-4000}:4000"
+
+  php-app:
+    build: ./php-app
+    restart: unless-stopped
+    depends_on:
+      - node-api
+      - mysql
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-root}
+      DB_NAME: ${DB_NAME:-crud_demo}
+      NODE_API_URL: http://node-api:4000
+      SERVICE_API_KEY: ${SERVICE_API_KEY:-change_this_service_key_in_production}
+    ports:
+      - "${PHP_APP_PORT:-8080}:80"
+
+volumes:
+  mysql_data:
