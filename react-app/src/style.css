@@ -129,3 +129,35 @@ label { font-weight: 500; font-size: 14px; }
     border-radius: 999px;
     transition: width 0.3s ease;
 }
+
+.kanban {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.kanban-column {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    min-height: 200px;
+}
+
+.kanban-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    cursor: grab;
+}
+.kanban-card:active { cursor: grabbing; }
+
+.kanban-card-title { font-weight: 600; margin-bottom: 6px; }
+.kanban-card-meta { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+
+.pill-priority-low { background: #16a34a; padding: 2px 8px; border-radius: 999px; color: #fff; }
+.pill-priority-medium { background: #d97706; padding: 2px 8px; border-radius: 999px; color: #fff; }
+.pill-priority-high { background: #dc2626; padding: 2px 8px; border-radius: 999px; color: #fff; }

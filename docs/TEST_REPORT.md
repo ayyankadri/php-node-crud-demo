@@ -63,6 +63,17 @@ reported healthy. Tested at `http://localhost:8080` (PHP API), `http://localhost
   CASCADE`); deleting a sprint sets `tasks.sprint_id` to `NULL` (`ON DELETE SET NULL`) —
   verified via schema inspection, not separately exercised with a live delete in this pass.
 
+## Projects & Kanban board (P03/P11)
+
+| Check | Result |
+| --- | --- |
+| `GET /api/projects/index.php` | `200`, returns both seeded projects with live `task_count` |
+| `GET /api/tasks/index.php?project_id=1` | Returns only that project's tasks, correctly scoped by role |
+| Non-admin `POST /api/projects/index.php` | `403 forbidden` — verified via curl |
+| Create project via React UI ("Mobile App") | Appears immediately in the project selector, auto-selected |
+| Create task with a project assigned, via the Add-task form's new Project dropdown | Task appears in that project's Kanban "To do" column after navigating to `/board` |
+| Drag-and-drop status change | **Underlying API call verified directly** (fetch task → PUT with new status + matching version → `200`, version incremented, board re-fetch shows the task in the new column). A literal simulated mouse drag via the automated browser tool did **not** trigger the move — HTML5's native Drag and Drop API listens for `dragstart`/`dragover`/`drop` events that a synthetic OS-level mouse-down/move/up sequence doesn't fire. This is a testing-tool limitation, not a verified product defect, but it means the drag *gesture* itself (as opposed to the status-change logic it triggers) has not been exercised by a real user action in this session. |
+
 ## Node.js / PostgreSQL bonus variant
 
 - `/health` returns `200`.
@@ -77,3 +88,5 @@ reported healthy. Tested at `http://localhost:8080` (PHP API), `http://localhost
 - Rate limiting, CSRF, MFA, SSO — not implemented, so nothing to test (see SECURITY.md).
 - No load testing / performance baseline has been established (dataset is the small seed
   set only).
+- The Kanban board's actual drag **gesture** (as distinct from the status-change API call
+  it triggers) — see the Projects & Kanban section above.

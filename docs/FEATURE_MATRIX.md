@@ -28,7 +28,7 @@ Status values: not started / in progress / implemented / verified / blocked / do
 | --- | --- | --- | --- |
 | P01 | Personal workspace (planner, saved filters, inbox) | not started | — |
 | P02 | Teams and departments | not started | — |
-| P03 | Projects and portfolios | not started | — |
+| P03 | Projects and portfolios | **partially present and verified**: `projects` table, `tasks.project_id`, `GET/POST /api/projects/index.php` (admin-only create), project filter on the task list and selector on the task form | Portfolios (grouping of projects), budgets, risks, archives: not started |
 | P04 | Agile/development (sprints, backlog, epics) | **partially present**: a `sprints` table + completion-stats dashboard exists (added ahead of this brief); no backlog/epics/stories/bugs | Full agile board out of scope this pass |
 | P05 | Marketing/campaigns | not started | — |
 | P06 | Operations (SOPs, recurring tasks) | not started | — |
@@ -36,7 +36,7 @@ Status values: not started / in progress / implemented / verified / blocked / do
 | P08 | Management workspace / executive dashboard | not started | — |
 | P09 | AI agent workspace (registry, subagents, approvals) | not started | — |
 | P10 | Advanced task engine (subtasks, custom fields, dependencies) | not started | — |
-| P11 | Multiple views (Kanban/Gantt/calendar) | not started (only a table view exists) | — |
+| P11 | Multiple views (Kanban/Gantt/calendar) | **Kanban implemented and verified**: `/board` — 3-column drag-and-drop board per project, status updates go through the same versioned `PUT /api/tasks` endpoint. Gantt/calendar/workload/dependency views: not started | Drag-and-drop was verified via a direct API call reproducing the same request the drag handler makes, not via a literal simulated OS-level drag gesture (the automated browser tool used for testing can't fire native HTML5 `dragstart`/`drop` events) |
 | P12 | Time and resource planning | not started | — |
 | P13 | Collaboration (threads, mentions, DMs) | not started | — |
 | P14 | Notifications | not started | — |
@@ -51,5 +51,6 @@ Status values: not started / in progress / implemented / verified / blocked / do
 **Summary:** every assessment-mandatory item (A1-A3) is implemented and manually verified;
 Docker (A4) and the Node/Postgres variant (A5) are implemented and verified; the AI feature
 (A7) is implemented with an untested live-Claude path; cloud deployment (A6) is explicitly
-not attempted. Of the 21 aspirational product modules, only a thin slice of P04 (sprint
-stats) exists; the remaining 20 modules and all of Phases 3-6 are not started.
+not attempted. Of the 21 aspirational product modules, thin verified slices of P03
+(projects), P04 (sprint stats) and P11 (Kanban board) exist; the remaining 18 modules and
+all of Phases 3-6 are not started.

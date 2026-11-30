@@ -36,8 +36,9 @@ switch ($method) {
             json_response(200, $task);
         }
 
-        // List with optional status filter + pagination
+        // List with optional status + project filter, and pagination
         $status = $_GET['status'] ?? null;
+        $projectId = isset($_GET['project_id']) && $_GET['project_id'] !== '' ? (int) $_GET['project_id'] : null;
         $page = max(1, (int) ($_GET['page'] ?? 1));
         $limit = min(100, max(1, (int) ($_GET['limit'] ?? 10)));
         $offset = ($page - 1) * $limit;
@@ -52,11 +53,19 @@ switch ($method) {
             $sql = 'SELECT t.*, u.name AS owner_name, u.email AS owner_email
                     FROM tasks t JOIN users u ON u.id = t.user_id';
             $countSql = 'SELECT COUNT(*) AS total FROM tasks t';
+            $conditions = [];
             $params = [];
             if ($status !== null) {
-                $sql .= ' WHERE t.status = ?';
-                $countSql .= ' WHERE t.status = ?';
+                $conditions[] = 't.status = ?';
                 $params[] = $status;
+            }
+            if ($projectId !== null) {
+                $conditions[] = 't.project_id = ?';
+                $params[] = $projectId;
+            }
+            if ($conditions) {
+                $sql .= ' WHERE ' . implode(' AND ', $conditions);
+                $countSql .= ' WHERE ' . implode(' AND ', $conditions);
             }
             $sql .= ' ORDER BY t.created_at DESC LIMIT ? OFFSET ?';
         } else {
@@ -68,6 +77,11 @@ switch ($method) {
                 $sql .= ' AND status = ?';
                 $countSql .= ' AND status = ?';
                 $params[] = $status;
+            }
+            if ($projectId !== null) {
+                $sql .= ' AND project_id = ?';
+                $countSql .= ' AND project_id = ?';
+                $params[] = $projectId;
             }
             $sql .= ' ORDER BY due_date IS NULL, due_date ASC LIMIT ? OFFSET ?';
         }
@@ -134,8 +148,10 @@ switch ($method) {
             $sprintId = $activeSprint['id'] ?? null;
         }
 
+        $projectId = !empty($body['project_id']) ? (int) $body['project_id'] : null;
+
         $stmt = $pdo->prepare(
-            'INSERT INTO tasks (title, description, status, priority, due_date, user_id, sprint_id, version) VALUES (?, ?, ?, ?, ?, ?, ?, 1)'
+            'INSERT INTO tasks (title, description, status, priority, due_date, user_id, sprint_id, project_id, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)'
         );
         $stmt->execute([
             $title,
@@ -145,6 +161,7 @@ switch ($method) {
             empty($body['due_date']) ? null : $body['due_date'],
             $ownerId,
             $sprintId,
+            $projectId,
         ]);
 
         $task = fetch_task_or_404($pdo, (int) $pdo->lastInsertId());
@@ -188,8 +205,12 @@ switch ($method) {
             );
         }
 
+        $projectId = array_key_exists('project_id', $body)
+            ? (empty($body['project_id']) ? null : (int) $body['project_id'])
+            : $task['project_id'];
+
         $stmt = $pdo->prepare(
-            'UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, due_date = ?, version = version + 1
+            'UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, due_date = ?, project_id = ?, version = version + 1
              WHERE id = ? AND version = ?'
         );
         $stmt->execute([
@@ -198,6 +219,7 @@ switch ($method) {
             $status,
             $priority,
             array_key_exists('due_date', $body) ? (empty($body['due_date']) ? null : $body['due_date']) : $task['due_date'],
+            $projectId,
             $id,
             $task['version'],
         ]);

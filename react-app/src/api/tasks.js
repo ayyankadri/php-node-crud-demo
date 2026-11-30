@@ -1,8 +1,9 @@
 import client from './client';
 
-export async function listTasks({ status, page = 1, limit = 10 } = {}) {
+export async function listTasks({ status, projectId, page = 1, limit = 10 } = {}) {
     const params = { page, limit };
     if (status) params.status = status;
+    if (projectId) params.project_id = projectId;
     const { data } = await client.get('/tasks/index.php', { params });
     return data;
 }

@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { suggestTask } from '../api/sprints';
 
-const emptyTask = { title: '', description: '', status: 'todo', priority: 'medium', due_date: '' };
+const emptyTask = { title: '', description: '', status: 'todo', priority: 'medium', due_date: '', project_id: '' };
 
-export default function TaskForm({ initialTask, onSubmit, onCancel }) {
+export default function TaskForm({ initialTask, onSubmit, onCancel, projects = [] }) {
     const [form, setForm] = useState(emptyTask);
     const [suggestion, setSuggestion] = useState(null);
     const [suggesting, setSuggesting] = useState(false);
@@ -91,6 +91,17 @@ export default function TaskForm({ initialTask, onSubmit, onCancel }) {
                 <div>
                     <label>Due date</label>
                     <input type="date" value={form.due_date || ''} onChange={(e) => handleChange('due_date', e.target.value)} />
+                </div>
+                <div>
+                    <label>Project</label>
+                    <select value={form.project_id || ''} onChange={(e) => handleChange('project_id', e.target.value)}>
+                        <option value="">(none)</option>
+                        {projects.map((p) => (
+                            <option key={p.id} value={p.id}>
+                                {p.name}
+                            </option>
+                        ))}
+                    </select>
                 </div>
             </div>
             <button className="btn" type="submit">

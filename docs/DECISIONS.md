@@ -50,11 +50,30 @@ Each entry: what the brief asked for, what was actually done, and why.
    cloud spend; none of those were available or requested in this session, so A6/Phase 6
    cloud items are honestly marked "not started," not faked.
 
-9. **Scope: implemented Phase 1 hardening + documentation, did not attempt Phases 2-6
-   product modules (P01-P21 besides a thin P04 slice).**
+9. **Scope: implemented Phase 1 hardening + documentation first, then started Phase 2
+   module-by-module rather than attempting all 21 product modules at once.**
    The product brief describes a platform large enough to need its own team and multiple
-   months. Given the session's actual scope, the highest-integrity choice was to hole the
-   existing, already-verified assessment submission, document honestly against the full
-   brief's checklist, and explicitly recommend a next-increment path (see
-   IMPLEMENTATION_PLAN.md) rather than generate a large volume of unverified module
-   scaffolding that would misrepresent progress.
+   months. The user explicitly asked to keep going against the brief rather than stop at
+   documentation, so the approach became: pick the next highest-value, independently
+   verifiable module, build it fully (schema + API + UI, not scaffolding), verify it live,
+   then move to the next one — per the brief's own "deliver the highest quality runnable
+   core first ... in dependency order" instruction. First increment: Projects (P03) +
+   Kanban board (P11), since both build directly on the existing `tasks` table with no
+   new auth model or infra required. Each further module should follow the same pattern:
+   real working code, manually verified, documented honestly, rather than a large batch
+   of unverified module scaffolding across P01-P21 at once.
+
+10. **Projects visibility: all authenticated users can see all projects; only admins can
+    create them.**
+    The brief doesn't specify project-level ACLs for the assessment's simple two-role
+    model, and the existing task-level ownership rule (a user only sees/edits their own
+    tasks) is unaffected — a project is just a label tasks can be grouped under, not a new
+    permission boundary. If/when P02 (teams/workspaces) is built, project visibility
+    should move to membership-based scoping instead of "every user sees every project."
+
+11. **Kanban drag-and-drop writes through the same `PUT /api/tasks` endpoint + version
+    check used by the Edit form, not a separate endpoint.**
+    Avoids a second code path for "change a task's status" with its own validation/
+    concurrency logic to keep in sync with the first. The tradeoff: a drag that loses the
+    version race gets the same generic 409 message as a form edit conflict, not a
+    Kanban-specific one; acceptable for this scope.

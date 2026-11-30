@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
 import { listTasks, createTask, updateTask, deleteTask } from '../api/tasks';
+import { listProjects } from '../api/projects';
 import TaskForm from '../components/TaskForm';
 
 const STATUS_LABELS = { todo: 'To do', 'in-progress': 'In progress', done: 'Done' };
@@ -16,6 +17,11 @@ export default function Tasks() {
     const [error, setError] = useState(null);
     const [editingTask, setEditingTask] = useState(null);
     const [showForm, setShowForm] = useState(false);
+    const [projects, setProjects] = useState([]);
+
+    useEffect(() => {
+        listProjects().then(setProjects).catch(() => {});
+    }, []);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -84,6 +90,9 @@ export default function Tasks() {
             <nav className="navbar">
                 <strong>Task Manager</strong>
                 <div>
+                    <Link to="/board" className="nav-link">
+                        Board
+                    </Link>
                     <Link to="/sprint" className="nav-link">
                         Sprint &amp; Stats
                     </Link>
@@ -115,9 +124,14 @@ export default function Tasks() {
                 </button>
             </div>
 
-            {showForm && <TaskForm onSubmit={handleCreate} />}
+            {showForm && <TaskForm onSubmit={handleCreate} projects={projects} />}
             {editingTask && (
-                <TaskForm initialTask={editingTask} onSubmit={handleUpdate} onCancel={() => setEditingTask(null)} />
+                <TaskForm
+                    initialTask={editingTask}
+                    onSubmit={handleUpdate}
+                    onCancel={() => setEditingTask(null)}
+                    projects={projects}
+                />
             )}
 
             {loading ? (
