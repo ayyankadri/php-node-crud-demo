@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, Fragment } from 'react';
 import { useAuth } from '../AuthContext';
 import { listTasks, createTask, updateTask, deleteTask, draftTask } from '../api/tasks';
 import { listProjects } from '../api/projects';
 import TaskForm from '../components/TaskForm';
+import TaskDetails from '../components/TaskDetails';
 import Navbar from '../components/Navbar';
 
 const STATUS_META = {
@@ -29,6 +30,7 @@ export default function Tasks() {
     const [drafting, setDrafting] = useState(false);
     const [draftedTask, setDraftedTask] = useState(null);
     const [draftNote, setDraftNote] = useState(null);
+    const [expandedId, setExpandedId] = useState(null);
 
     useEffect(() => {
         listProjects().then(setProjects).catch(() => {});
@@ -241,6 +243,7 @@ export default function Tasks() {
                             <table className="table table-hover align-middle mb-0">
                                 <thead className="table-light">
                                     <tr>
+                                        <th style={{ width: 36 }}></th>
                                         <th>Title</th>
                                         <th>Status</th>
                                         <th>Priority</th>
@@ -251,42 +254,66 @@ export default function Tasks() {
                                 </thead>
                                 <tbody>
                                     {tasks.map((t) => (
-                                        <tr key={t.id}>
-                                            <td>
-                                                <div className="fw-semibold">{t.title}</div>
-                                                {t.description && <div className="text-muted small">{t.description}</div>}
-                                            </td>
-                                            <td>
-                                                <span className={`badge text-bg-${STATUS_META[t.status].badge}`}>
-                                                    {STATUS_META[t.status].label}
-                                                </span>
-                                            </td>
-                                            <td>
-                                                <span className={`badge text-bg-${PRIORITY_BADGE[t.priority]} text-capitalize`}>
-                                                    {t.priority}
-                                                </span>
-                                            </td>
-                                            <td className="text-muted small">{t.due_date || '—'}</td>
-                                            {isAdmin && <td className="text-muted small">{t.owner_name || '—'}</td>}
-                                            <td className="text-end">
-                                                <button
-                                                    className="btn btn-sm btn-outline-primary me-1"
-                                                    onClick={() => setEditingTask(t)}
-                                                >
-                                                    <i className="bi bi-pencil"></i>
-                                                </button>
-                                                <button
-                                                    className="btn btn-sm btn-outline-danger"
-                                                    onClick={() => handleDelete(t.id)}
-                                                >
-                                                    <i className="bi bi-trash"></i>
-                                                </button>
-                                            </td>
-                                        </tr>
+                                        <Fragment key={t.id}>
+                                            <tr>
+                                                <td>
+                                                    <button
+                                                        className="btn btn-sm btn-link text-muted p-0"
+                                                        onClick={() => setExpandedId(expandedId === t.id ? null : t.id)}
+                                                        title="Subtasks & dependencies"
+                                                    >
+                                                        <i
+                                                            className={`bi ${expandedId === t.id ? 'bi-chevron-down' : 'bi-chevron-right'}`}
+                                                        ></i>
+                                                    </button>
+                                                </td>
+                                                <td>
+                                                    <div className="fw-semibold">
+                                                        {t.title}{' '}
+                                                        {t.subtask_count?.total > 0 && (
+                                                            <span className="badge text-bg-light text-muted border ms-1">
+                                                                <i className="bi bi-list-task me-1"></i>
+                                                                {t.subtask_count.done}/{t.subtask_count.total}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {t.description && <div className="text-muted small">{t.description}</div>}
+                                                </td>
+                                                <td>
+                                                    <span className={`badge text-bg-${STATUS_META[t.status].badge}`}>
+                                                        {STATUS_META[t.status].label}
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    <span className={`badge text-bg-${PRIORITY_BADGE[t.priority]} text-capitalize`}>
+                                                        {t.priority}
+                                                    </span>
+                                                </td>
+                                                <td className="text-muted small">{t.due_date || '—'}</td>
+                                                {isAdmin && <td className="text-muted small">{t.owner_name || '—'}</td>}
+                                                <td className="text-end">
+                                                    <button
+                                                        className="btn btn-sm btn-outline-primary me-1"
+                                                        onClick={() => setEditingTask(t)}
+                                                    >
+                                                        <i className="bi bi-pencil"></i>
+                                                    </button>
+                                                    <button
+                                                        className="btn btn-sm btn-outline-danger"
+                                                        onClick={() => handleDelete(t.id)}
+                                                    >
+                                                        <i className="bi bi-trash"></i>
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                            {expandedId === t.id && (
+                                                <TaskDetails taskId={t.id} candidateTasks={tasks} onChanged={load} />
+                                            )}
+                                        </Fragment>
                                     ))}
                                     {tasks.length === 0 && (
                                         <tr>
-                                            <td colSpan={isAdmin ? 6 : 5} className="text-center text-muted py-4">
+                                            <td colSpan={isAdmin ? 7 : 6} className="text-center text-muted py-4">
                                                 No tasks found.
                                             </td>
                                         </tr>

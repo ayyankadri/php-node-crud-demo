@@ -28,17 +28,54 @@ function assert_can_access(array $user, array $task): void
     }
 }
 
+/** Dependencies of a task that are not yet done (the completion-gate check). */
+function fetch_incomplete_dependencies(PDO $pdo, int $taskId): array
+{
+    $stmt = $pdo->prepare(
+        "SELECT d.title, d.status FROM task_dependencies td
+         JOIN tasks d ON d.id = td.depends_on_task_id
+         WHERE td.task_id = ? AND d.status != 'done'"
+    );
+    $stmt->execute([$taskId]);
+    return $stmt->fetchAll();
+}
+
+/** All dependencies of a task (for display, not just the incomplete ones). */
+function fetch_dependencies(PDO $pdo, int $taskId): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT d.id, d.title, d.status FROM task_dependencies td
+         JOIN tasks d ON d.id = td.depends_on_task_id
+         WHERE td.task_id = ? ORDER BY d.id'
+    );
+    $stmt->execute([$taskId]);
+    return $stmt->fetchAll();
+}
+
+function fetch_subtasks(PDO $pdo, int $parentId): array
+{
+    $stmt = $pdo->prepare('SELECT id, title, status, priority FROM tasks WHERE parent_task_id = ? ORDER BY id');
+    $stmt->execute([$parentId]);
+    return $stmt->fetchAll();
+}
+
 switch ($method) {
     case 'GET':
         if ($id !== null) {
             $task = fetch_task_or_404($pdo, $id);
             assert_can_access($user, $task);
+            $task['subtasks'] = fetch_subtasks($pdo, $id);
+            $task['dependencies'] = fetch_dependencies($pdo, $id);
+            $task['blocked'] = count(fetch_incomplete_dependencies($pdo, $id)) > 0;
             json_response(200, $task);
         }
 
-        // List with optional status + project filter, and pagination
+        // List with optional status + project + parent filter, and pagination.
+        // By default only top-level tasks are listed (subtasks are fetched via
+        // ?parent_id= or nested under their parent in the single-task response).
         $status = $_GET['status'] ?? null;
         $projectId = isset($_GET['project_id']) && $_GET['project_id'] !== '' ? (int) $_GET['project_id'] : null;
+        $parentId = isset($_GET['parent_id']) && $_GET['parent_id'] !== '' ? (int) $_GET['parent_id'] : null;
         $page = max(1, (int) ($_GET['page'] ?? 1));
         $limit = min(100, max(1, (int) ($_GET['limit'] ?? 10)));
         $offset = ($page - 1) * $limit;
@@ -53,8 +90,8 @@ switch ($method) {
             $sql = 'SELECT t.*, u.name AS owner_name, u.email AS owner_email
                     FROM tasks t JOIN users u ON u.id = t.user_id';
             $countSql = 'SELECT COUNT(*) AS total FROM tasks t';
-            $conditions = [];
-            $params = [];
+            $conditions = [$parentId !== null ? 't.parent_task_id = ?' : 't.parent_task_id IS NULL'];
+            $params = $parentId !== null ? [$parentId] : [];
             if ($status !== null) {
                 $conditions[] = 't.status = ?';
                 $params[] = $status;
@@ -63,26 +100,26 @@ switch ($method) {
                 $conditions[] = 't.project_id = ?';
                 $params[] = $projectId;
             }
-            if ($conditions) {
-                $sql .= ' WHERE ' . implode(' AND ', $conditions);
-                $countSql .= ' WHERE ' . implode(' AND ', $conditions);
-            }
+            $sql .= ' WHERE ' . implode(' AND ', $conditions);
+            $countSql .= ' WHERE ' . implode(' AND ', $conditions);
             $sql .= ' ORDER BY t.created_at DESC LIMIT ? OFFSET ?';
         } else {
             // Regular user: only their own tasks
-            $sql = 'SELECT * FROM tasks WHERE user_id = ?';
-            $countSql = 'SELECT COUNT(*) AS total FROM tasks WHERE user_id = ?';
+            $conditions = ['user_id = ?', $parentId !== null ? 'parent_task_id = ?' : 'parent_task_id IS NULL'];
             $params = [$user['id']];
+            if ($parentId !== null) {
+                $params[] = $parentId;
+            }
             if ($status !== null) {
-                $sql .= ' AND status = ?';
-                $countSql .= ' AND status = ?';
+                $conditions[] = 'status = ?';
                 $params[] = $status;
             }
             if ($projectId !== null) {
-                $sql .= ' AND project_id = ?';
-                $countSql .= ' AND project_id = ?';
+                $conditions[] = 'project_id = ?';
                 $params[] = $projectId;
             }
+            $sql = 'SELECT * FROM tasks WHERE ' . implode(' AND ', $conditions);
+            $countSql = 'SELECT COUNT(*) AS total FROM tasks WHERE ' . implode(' AND ', $conditions);
             $sql .= ' ORDER BY due_date IS NULL, due_date ASC LIMIT ? OFFSET ?';
         }
 
@@ -98,6 +135,25 @@ switch ($method) {
         $stmt->bindValue(count($params) + 2, $offset, PDO::PARAM_INT);
         $stmt->execute();
         $tasks = $stmt->fetchAll();
+
+        // Attach subtask counts in one query rather than N+1 per row.
+        if ($tasks) {
+            $ids = array_column($tasks, 'id');
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $countStmt = $pdo->prepare(
+                "SELECT parent_task_id, COUNT(*) AS cnt, SUM(status = 'done') AS done_cnt
+                 FROM tasks WHERE parent_task_id IN ({$placeholders}) GROUP BY parent_task_id"
+            );
+            $countStmt->execute($ids);
+            $subtaskCounts = [];
+            foreach ($countStmt->fetchAll() as $row) {
+                $subtaskCounts[(int) $row['parent_task_id']] = ['total' => (int) $row['cnt'], 'done' => (int) $row['done_cnt']];
+            }
+            foreach ($tasks as &$t) {
+                $t['subtask_count'] = $subtaskCounts[(int) $t['id']] ?? ['total' => 0, 'done' => 0];
+            }
+            unset($t);
+        }
 
         json_response(200, [
             'data' => $tasks,
@@ -150,8 +206,23 @@ switch ($method) {
 
         $projectId = !empty($body['project_id']) ? (int) $body['project_id'] : null;
 
+        $parentTaskId = !empty($body['parent_task_id']) ? (int) $body['parent_task_id'] : null;
+        if ($parentTaskId !== null) {
+            $parent = fetch_task_or_404($pdo, $parentTaskId);
+            assert_can_access($user, $parent);
+            // A subtask inherits its parent's project/sprint by default, so it
+            // shows up in the same Kanban board / sprint rollup as its parent.
+            if ($projectId === null) {
+                $projectId = $parent['project_id'];
+            }
+            if (!array_key_exists('sprint_id', $body)) {
+                $sprintId = $parent['sprint_id'];
+            }
+        }
+
         $stmt = $pdo->prepare(
-            'INSERT INTO tasks (title, description, status, priority, due_date, user_id, sprint_id, project_id, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)'
+            'INSERT INTO tasks (title, description, status, priority, due_date, user_id, sprint_id, project_id, parent_task_id, version)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)'
         );
         $stmt->execute([
             $title,
@@ -162,9 +233,29 @@ switch ($method) {
             $ownerId,
             $sprintId,
             $projectId,
+            $parentTaskId,
         ]);
+        $newId = (int) $pdo->lastInsertId();
 
-        $task = fetch_task_or_404($pdo, (int) $pdo->lastInsertId());
+        // Optional initial dependencies (an array of task ids this task depends on).
+        if (!empty($body['depends_on']) && is_array($body['depends_on'])) {
+            $depStmt = $pdo->prepare('INSERT IGNORE INTO task_dependencies (task_id, depends_on_task_id) VALUES (?, ?)');
+            foreach ($body['depends_on'] as $depId) {
+                $depId = (int) $depId;
+                if ($depId > 0 && $depId !== $newId) {
+                    $depTask = $pdo->prepare('SELECT id FROM tasks WHERE id = ?');
+                    $depTask->execute([$depId]);
+                    if ($depTask->fetch()) {
+                        $depStmt->execute([$newId, $depId]);
+                    }
+                }
+            }
+        }
+
+        $task = fetch_task_or_404($pdo, $newId);
+        $task['subtasks'] = [];
+        $task['dependencies'] = fetch_dependencies($pdo, $newId);
+        $task['blocked'] = count(fetch_incomplete_dependencies($pdo, $newId)) > 0;
         json_response(201, $task);
         break;
 
@@ -192,6 +283,21 @@ switch ($method) {
         }
         if (!empty($fieldErrors)) {
             error_response(422, 'validation_failed', 'One or more fields are invalid', $fieldErrors);
+        }
+
+        // Completion gate: a task can't move to "done" while it still has
+        // incomplete dependencies. (Already-done tasks re-saved as "done" are
+        // fine — this only blocks the todo/in-progress -> done transition.)
+        if ($status === 'done' && $task['status'] !== 'done') {
+            $incomplete = fetch_incomplete_dependencies($pdo, $id);
+            if (!empty($incomplete)) {
+                $names = implode(', ', array_map(fn($d) => $d['title'], $incomplete));
+                error_response(
+                    409,
+                    'blocked_by_dependencies',
+                    "This task can't be marked done until its dependencies are done: {$names}."
+                );
+            }
         }
 
         // Optimistic concurrency: the client must send back the version it last read.
@@ -230,7 +336,11 @@ switch ($method) {
             error_response(409, 'conflict', 'This task was changed by someone else just now. Reload and try again.');
         }
 
-        json_response(200, fetch_task_or_404($pdo, $id));
+        $updated = fetch_task_or_404($pdo, $id);
+        $updated['subtasks'] = fetch_subtasks($pdo, $id);
+        $updated['dependencies'] = fetch_dependencies($pdo, $id);
+        $updated['blocked'] = count(fetch_incomplete_dependencies($pdo, $id)) > 0;
+        json_response(200, $updated);
         break;
 
     case 'DELETE':

@@ -36,7 +36,7 @@ Status values: not started / in progress / implemented / verified / blocked / do
 | P07 | Tickets/client portal | not started | — |
 | P08 | Management workspace / executive dashboard | not started | — |
 | P09 | AI agent workspace (registry, subagents, approvals) | not started | — |
-| P10 | Advanced task engine (subtasks, custom fields, dependencies) | not started | — |
+| P10 | Advanced task engine (subtasks, custom fields, dependencies) | **partially present and verified**: nested subtasks (`tasks.parent_task_id`, one level), task dependencies (`task_dependencies` table) with BFS cycle rejection and a completion gate (can't mark a task "done" while a dependency isn't done — real 409, verified via curl), subtask progress badge in the UI | Custom fields/statuses, delegation history, templates, tags, bulk operations, version history, reopening reason, completion evidence, approvals: not started |
 | P11 | Multiple views (Kanban/Gantt/calendar) | **Kanban implemented and verified**: `/board` — 3-column drag-and-drop board per project, status updates go through the same versioned `PUT /api/tasks` endpoint. Gantt/calendar/workload/dependency views: not started | Drag-and-drop was verified via a direct API call reproducing the same request the drag handler makes, not via a literal simulated OS-level drag gesture (the automated browser tool used for testing can't fire native HTML5 `dragstart`/`drop` events) |
 | P12 | Time and resource planning | not started | — |
 | P13 | Collaboration (threads, mentions, DMs) | not started | — |
@@ -53,5 +53,5 @@ Status values: not started / in progress / implemented / verified / blocked / do
 Docker (A4) and the Node/Postgres variant (A5) are implemented and verified; the AI feature
 (A7) is implemented with an untested live-Claude path; cloud deployment (A6) is explicitly
 not attempted. Of the 21 aspirational product modules, thin verified slices of P03
-(projects), P04 (sprint stats) and P11 (Kanban board) exist; the remaining 18 modules and
-all of Phases 3-6 are not started.
+(projects), P04 (sprint stats), P10 (subtasks + dependency completion gate) and P11
+(Kanban board) exist; the remaining 17 modules and all of Phases 3-6 are not started.
