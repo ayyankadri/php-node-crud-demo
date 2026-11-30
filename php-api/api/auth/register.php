@@ -5,7 +5,7 @@ require_once __DIR__ . '/../../includes/db.php';
 require_once __DIR__ . '/../../includes/auth_middleware.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    json_response(405, ['error' => 'Method not allowed']);
+    error_response(405, 'method_not_allowed', 'Method not allowed');
 }
 
 $body = get_json_body();
@@ -13,12 +13,20 @@ $name = trim($body['name'] ?? '');
 $email = trim($body['email'] ?? '');
 $password = $body['password'] ?? '';
 
-if ($name === '' || $email === '' || $password === '') {
-    json_response(400, ['error' => 'name, email and password are required']);
+$fieldErrors = [];
+if ($name === '') {
+    $fieldErrors['name'] = 'is required';
 }
-
-if (strlen($password) < 8) {
-    json_response(400, ['error' => 'password must be at least 8 characters']);
+if ($email === '') {
+    $fieldErrors['email'] = 'is required';
+}
+if ($password === '') {
+    $fieldErrors['password'] = 'is required';
+} elseif (strlen($password) < 8) {
+    $fieldErrors['password'] = 'must be at least 8 characters';
+}
+if (!empty($fieldErrors)) {
+    error_response(422, 'validation_failed', 'One or more fields are invalid', $fieldErrors);
 }
 
 $pdo = get_db();
@@ -30,5 +38,5 @@ try {
 
     json_response(201, ['id' => (int) $pdo->lastInsertId(), 'name' => $name, 'email' => $email, 'role' => 'user']);
 } catch (PDOException $e) {
-    json_response(409, ['error' => 'Email already registered']);
+    error_response(409, 'conflict', 'Email already registered');
 }

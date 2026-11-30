@@ -6,7 +6,7 @@ require_once __DIR__ . '/../../includes/auth_middleware.php';
 require_once __DIR__ . '/../../includes/jwt.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    json_response(405, ['error' => 'Method not allowed']);
+    error_response(405, 'method_not_allowed', 'Method not allowed');
 }
 
 $body = get_json_body();
@@ -14,7 +14,10 @@ $email = trim($body['email'] ?? '');
 $password = $body['password'] ?? '';
 
 if ($email === '' || $password === '') {
-    json_response(400, ['error' => 'email and password are required']);
+    error_response(422, 'validation_failed', 'email and password are required', [
+        'email' => $email === '' ? 'is required' : null,
+        'password' => $password === '' ? 'is required' : null,
+    ]);
 }
 
 $pdo = get_db();
@@ -23,7 +26,7 @@ $stmt->execute([$email]);
 $user = $stmt->fetch();
 
 if (!$user || !password_verify($password, $user['password'])) {
-    json_response(401, ['error' => 'Invalid email or password']);
+    error_response(401, 'invalid_credentials', 'Invalid email or password');
 }
 
 $config = require __DIR__ . '/../../config/config.php';

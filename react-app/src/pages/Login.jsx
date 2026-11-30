@@ -18,7 +18,8 @@ export default function Login() {
             await login(email, password);
             navigate('/');
         } catch (err) {
-            setError(err.response?.data?.error || 'Login failed');
+            const apiError = err.response?.data?.error;
+            setError((typeof apiError === 'string' ? apiError : apiError?.message) || 'Login failed');
         } finally {
             setLoading(false);
         }

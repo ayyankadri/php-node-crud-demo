@@ -4,6 +4,13 @@ Submission for the GOQii PHP/MySQL/React Developer practical assessment (Tasks 1
 Tasks 4–5 and a lightweight Task 7 bonus attempted; Task 6 not attempted — see notes below).
 Also adds a working sprint board with completion stats for both roles, beyond the brief.
 
+A separate, much larger product brief ("WorkOS 2027") was later supplied asking to extend
+this into a 21-module enterprise platform. See `docs/IMPLEMENTATION_PLAN.md`,
+`docs/FEATURE_MATRIX.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `docs/DECISIONS.md`,
+and `docs/TEST_REPORT.md` for an honest, item-by-item status against that brief — most of it
+is explicitly **not implemented** (documented, not silently skipped); this pass focused on
+hardening the existing assessment submission (REST error contract, optimistic concurrency).
+
 ## Stack
 
 - **Backend:** PHP 8.2 (plain, no framework) — a JSON REST API, JWT-based auth, PDO/MySQL.

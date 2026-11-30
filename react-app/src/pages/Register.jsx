@@ -16,7 +16,8 @@ export default function Register() {
             await register(form.name, form.email, form.password);
             navigate('/login');
         } catch (err) {
-            setError(err.response?.data?.error || 'Registration failed');
+            const apiError = err.response?.data?.error;
+            setError((typeof apiError === 'string' ? apiError : apiError?.message) || 'Registration failed');
         } finally {
             setLoading(false);
         }

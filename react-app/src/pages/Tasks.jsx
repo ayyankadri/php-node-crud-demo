@@ -25,7 +25,8 @@ export default function Tasks() {
             setTasks(result.data);
             setPagination(result.pagination);
         } catch (err) {
-            setError(err.response?.data?.error || 'Failed to load tasks');
+            const apiError = err.response?.data?.error;
+            setError((typeof apiError === 'string' ? apiError : apiError?.message) || 'Failed to load tasks');
         } finally {
             setLoading(false);
         }
@@ -35,13 +36,21 @@ export default function Tasks() {
         load();
     }, [load]);
 
+    function apiErrorMessage(err, fallback) {
+        const error = err.response?.data?.error;
+        if (!error) return fallback;
+        if (typeof error === 'string') return error; // back-compat with older envelope shape
+        const fieldText = error.fields ? ' (' + Object.entries(error.fields).map(([f, m]) => `${f} ${m}`).join(', ') + ')' : '';
+        return (error.message || fallback) + fieldText;
+    }
+
     async function handleCreate(task) {
         try {
             await createTask(task);
             setShowForm(false);
             load();
         } catch (err) {
-            setError(err.response?.data?.error || 'Failed to create task');
+            setError(apiErrorMessage(err, 'Failed to create task'));
         }
     }
 
@@ -51,7 +60,12 @@ export default function Tasks() {
             setEditingTask(null);
             load();
         } catch (err) {
-            setError(err.response?.data?.error || 'Failed to update task');
+            if (err.response?.status === 409) {
+                setError(apiErrorMessage(err, 'This task changed since you opened it.'));
+                load(); // refresh so the edit form (if reopened) picks up the latest version
+                return;
+            }
+            setError(apiErrorMessage(err, 'Failed to update task'));
         }
     }
 
@@ -61,7 +75,7 @@ export default function Tasks() {
             await deleteTask(id);
             load();
         } catch (err) {
-            setError(err.response?.data?.error || 'Failed to delete task');
+            setError(apiErrorMessage(err, 'Failed to delete task'));
         }
     }
 

@@ -9,6 +9,19 @@ function json_response($status, $data): void
     exit;
 }
 
+/**
+ * Consistent error envelope: {"error": {"code", "message", "fields"}}.
+ * `code` is a short machine-readable slug; `fields` is optional (validation errors).
+ */
+function error_response(int $status, string $code, string $message, ?array $fields = null): void
+{
+    $error = ['code' => $code, 'message' => $message];
+    if ($fields !== null) {
+        $error['fields'] = $fields;
+    }
+    json_response($status, ['error' => $error]);
+}
+
 function get_bearer_token(): ?string
 {
     $header = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
@@ -34,12 +47,12 @@ function require_auth(): array
     $token = get_bearer_token();
 
     if (!$token) {
-        json_response(401, ['error' => 'Missing authorization token']);
+        error_response(401, 'unauthenticated', 'Missing authorization token');
     }
 
     $payload = jwt_decode($token, $config['jwt']['secret']);
     if (!$payload) {
-        json_response(401, ['error' => 'Invalid or expired token']);
+        error_response(401, 'unauthenticated', 'Invalid or expired token');
     }
 
     return $payload;
@@ -51,7 +64,7 @@ function require_auth(): array
 function require_role(array $user, array $roles): void
 {
     if (!in_array($user['role'], $roles, true)) {
-        json_response(403, ['error' => 'Insufficient permissions']);
+        error_response(403, 'forbidden', 'Insufficient permissions');
     }
 }
 

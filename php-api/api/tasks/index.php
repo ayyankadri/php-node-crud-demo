@@ -15,7 +15,7 @@ function fetch_task_or_404(PDO $pdo, int $id): array
     $stmt->execute([$id]);
     $task = $stmt->fetch();
     if (!$task) {
-        json_response(404, ['error' => 'Task not found']);
+        error_response(404, 'not_found', 'Task not found');
     }
     return $task;
 }
@@ -24,7 +24,7 @@ function assert_can_access(array $user, array $task): void
 {
     // A user may only act on their own tasks; an admin may act on any task.
     if ($user['role'] !== 'admin' && (int) $task['user_id'] !== (int) $user['id']) {
-        json_response(403, ['error' => 'You do not have access to this task']);
+        error_response(403, 'forbidden', 'You do not have access to this task');
     }
 }
 
@@ -44,7 +44,7 @@ switch ($method) {
 
         $validStatuses = ['todo', 'in-progress', 'done'];
         if ($status !== null && !in_array($status, $validStatuses, true)) {
-            json_response(400, ['error' => 'Invalid status filter']);
+            error_response(422, 'validation_failed', 'Invalid status filter', ['status' => 'must be one of: todo, in-progress, done']);
         }
 
         if ($user['role'] === 'admin') {
@@ -102,14 +102,18 @@ switch ($method) {
         $status = $body['status'] ?? 'todo';
         $priority = $body['priority'] ?? 'medium';
 
+        $fieldErrors = [];
         if ($title === '') {
-            json_response(400, ['error' => 'title is required']);
+            $fieldErrors['title'] = 'is required';
         }
         if (!in_array($status, ['todo', 'in-progress', 'done'], true)) {
-            json_response(400, ['error' => 'Invalid status']);
+            $fieldErrors['status'] = 'must be one of: todo, in-progress, done';
         }
         if (!in_array($priority, ['low', 'medium', 'high'], true)) {
-            json_response(400, ['error' => 'Invalid priority']);
+            $fieldErrors['priority'] = 'must be one of: low, medium, high';
+        }
+        if (!empty($fieldErrors)) {
+            error_response(422, 'validation_failed', 'One or more fields are invalid', $fieldErrors);
         }
 
         // A task's owner is always the authenticated user who created it,
@@ -131,7 +135,7 @@ switch ($method) {
         }
 
         $stmt = $pdo->prepare(
-            'INSERT INTO tasks (title, description, status, priority, due_date, user_id, sprint_id) VALUES (?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO tasks (title, description, status, priority, due_date, user_id, sprint_id, version) VALUES (?, ?, ?, ?, ?, ?, ?, 1)'
         );
         $stmt->execute([
             $title,
@@ -149,7 +153,7 @@ switch ($method) {
 
     case 'PUT':
         if ($id === null) {
-            json_response(400, ['error' => 'id is required']);
+            error_response(400, 'bad_request', 'id is required');
         }
         $task = fetch_task_or_404($pdo, $id);
         assert_can_access($user, $task);
@@ -159,18 +163,34 @@ switch ($method) {
         $status = $body['status'] ?? $task['status'];
         $priority = $body['priority'] ?? $task['priority'];
 
+        $fieldErrors = [];
         if ($title === '') {
-            json_response(400, ['error' => 'title cannot be empty']);
+            $fieldErrors['title'] = 'cannot be empty';
         }
         if (!in_array($status, ['todo', 'in-progress', 'done'], true)) {
-            json_response(400, ['error' => 'Invalid status']);
+            $fieldErrors['status'] = 'must be one of: todo, in-progress, done';
         }
         if (!in_array($priority, ['low', 'medium', 'high'], true)) {
-            json_response(400, ['error' => 'Invalid priority']);
+            $fieldErrors['priority'] = 'must be one of: low, medium, high';
+        }
+        if (!empty($fieldErrors)) {
+            error_response(422, 'validation_failed', 'One or more fields are invalid', $fieldErrors);
+        }
+
+        // Optimistic concurrency: the client must send back the version it last read.
+        // A mismatch means someone else updated this task in between — reject rather
+        // than silently clobbering their change.
+        if (array_key_exists('version', $body) && (int) $body['version'] !== (int) $task['version']) {
+            error_response(
+                409,
+                'conflict',
+                'This task was changed by someone else since you loaded it. Reload and try again.'
+            );
         }
 
         $stmt = $pdo->prepare(
-            'UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, due_date = ? WHERE id = ?'
+            'UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, due_date = ?, version = version + 1
+             WHERE id = ? AND version = ?'
         );
         $stmt->execute([
             $title,
@@ -179,14 +199,21 @@ switch ($method) {
             $priority,
             array_key_exists('due_date', $body) ? (empty($body['due_date']) ? null : $body['due_date']) : $task['due_date'],
             $id,
+            $task['version'],
         ]);
+
+        if ($stmt->rowCount() === 0) {
+            // Lost the race between our read and this write (another client updated it
+            // in the meantime, after we already checked the version above).
+            error_response(409, 'conflict', 'This task was changed by someone else just now. Reload and try again.');
+        }
 
         json_response(200, fetch_task_or_404($pdo, $id));
         break;
 
     case 'DELETE':
         if ($id === null) {
-            json_response(400, ['error' => 'id is required']);
+            error_response(400, 'bad_request', 'id is required');
         }
         $task = fetch_task_or_404($pdo, $id);
         assert_can_access($user, $task);
@@ -198,5 +225,5 @@ switch ($method) {
         break;
 
     default:
-        json_response(405, ['error' => 'Method not allowed']);
+        error_response(405, 'method_not_allowed', 'Method not allowed');
 }
