@@ -27,3 +27,8 @@ export async function getTaskStats() {
     const { data } = await client.get('/tasks/stats.php');
     return data;
 }
+
+export async function draftTask(text) {
+    const { data } = await client.post('/tasks/draft.php', { text });
+    return data;
+}

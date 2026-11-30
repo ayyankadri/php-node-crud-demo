@@ -3,7 +3,8 @@ import { suggestTask } from '../api/sprints';
 
 const emptyTask = { title: '', description: '', status: 'todo', priority: 'medium', due_date: '', project_id: '' };
 
-export default function TaskForm({ initialTask, onSubmit, onCancel, projects = [] }) {
+export default function TaskForm({ initialTask, onSubmit, onCancel, projects = [], isEditing, draftNote }) {
+    const editing = isEditing ?? Boolean(initialTask);
     const [form, setForm] = useState(emptyTask);
     const [suggestion, setSuggestion] = useState(null);
     const [suggesting, setSuggesting] = useState(false);
@@ -41,9 +42,16 @@ export default function TaskForm({ initialTask, onSubmit, onCancel, projects = [
         <form className="card shadow-sm border-0 mb-4" onSubmit={handleSubmit}>
             <div className="card-body">
                 <h5 className="card-title mb-3">
-                    <i className={`bi ${initialTask ? 'bi-pencil-square' : 'bi-plus-circle'} me-2 text-primary`}></i>
-                    {initialTask ? 'Edit task' : 'Add task'}
+                    <i className={`bi ${editing ? 'bi-pencil-square' : 'bi-plus-circle'} me-2 text-primary`}></i>
+                    {editing ? 'Edit task' : 'Add task'}
                 </h5>
+
+                {draftNote && (
+                    <div className="alert alert-info py-2 small">
+                        <i className="bi bi-stars me-1"></i>
+                        {draftNote}
+                    </div>
+                )}
 
                 <div className="mb-3">
                     <label className="form-label">Title</label>
@@ -148,9 +156,9 @@ export default function TaskForm({ initialTask, onSubmit, onCancel, projects = [
                 <div className="mt-4 d-flex gap-2">
                     <button className="btn btn-primary" type="submit">
                         <i className="bi bi-check2 me-1"></i>
-                        {initialTask ? 'Update' : 'Create'}
+                        {editing ? 'Update' : 'Create'}
                     </button>
-                    {initialTask && (
+                    {onCancel && (
                         <button className="btn btn-outline-secondary" type="button" onClick={onCancel}>
                             Cancel
                         </button>

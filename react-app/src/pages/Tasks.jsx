@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../AuthContext';
-import { listTasks, createTask, updateTask, deleteTask } from '../api/tasks';
+import { listTasks, createTask, updateTask, deleteTask, draftTask } from '../api/tasks';
 import { listProjects } from '../api/projects';
 import TaskForm from '../components/TaskForm';
 import Navbar from '../components/Navbar';
@@ -24,6 +24,11 @@ export default function Tasks() {
     const [editingTask, setEditingTask] = useState(null);
     const [showForm, setShowForm] = useState(false);
     const [projects, setProjects] = useState([]);
+    const [showDraftBox, setShowDraftBox] = useState(false);
+    const [draftText, setDraftText] = useState('');
+    const [drafting, setDrafting] = useState(false);
+    const [draftedTask, setDraftedTask] = useState(null);
+    const [draftNote, setDraftNote] = useState(null);
 
     useEffect(() => {
         listProjects().then(setProjects).catch(() => {});
@@ -61,9 +66,44 @@ export default function Tasks() {
         try {
             await createTask(task);
             setShowForm(false);
+            setDraftedTask(null);
+            setDraftNote(null);
             load();
         } catch (err) {
             setError(apiErrorMessage(err, 'Failed to create task'));
+        }
+    }
+
+    function closeCreateForm() {
+        setShowForm(false);
+        setDraftedTask(null);
+        setDraftNote(null);
+    }
+
+    async function handleDraft(e) {
+        e.preventDefault();
+        if (!draftText.trim()) return;
+        setDrafting(true);
+        setError(null);
+        try {
+            const result = await draftTask(draftText.trim());
+            setDraftedTask({
+                title: result.title,
+                description: result.description || '',
+                priority: result.priority,
+                due_date: result.due_date || '',
+                status: result.status || 'todo',
+            });
+            setDraftNote(
+                `Drafted from your description. ${result.rationale} (${result.source === 'claude' ? 'Claude' : 'heuristic'}) — review and edit before creating.`
+            );
+            setShowDraftBox(false);
+            setDraftText('');
+            setShowForm(true);
+        } catch (err) {
+            setError(apiErrorMessage(err, 'Failed to draft task'));
+        } finally {
+            setDrafting(false);
         }
     }
 
@@ -117,13 +157,71 @@ export default function Tasks() {
                         <option value="in-progress">In progress</option>
                         <option value="done">Done</option>
                     </select>
-                    <button className="btn btn-primary" onClick={() => setShowForm((v) => !v)}>
-                        <i className={`bi ${showForm ? 'bi-x-lg' : 'bi-plus-lg'} me-1`}></i>
-                        {showForm ? 'Close form' : 'Add task'}
-                    </button>
+                    <div className="d-flex gap-2">
+                        <button
+                            className="btn btn-outline-primary"
+                            onClick={() => {
+                                setShowDraftBox((v) => !v);
+                                setShowForm(false);
+                            }}
+                        >
+                            <i className="bi bi-magic me-1"></i>
+                            Draft with AI
+                        </button>
+                        <button
+                            className="btn btn-primary"
+                            onClick={() => {
+                                if (showForm) {
+                                    closeCreateForm();
+                                } else {
+                                    setShowForm(true);
+                                }
+                                setShowDraftBox(false);
+                            }}
+                        >
+                            <i className={`bi ${showForm ? 'bi-x-lg' : 'bi-plus-lg'} me-1`}></i>
+                            {showForm ? 'Close form' : 'Add task'}
+                        </button>
+                    </div>
                 </div>
 
-                {showForm && <TaskForm onSubmit={handleCreate} projects={projects} />}
+                {showDraftBox && (
+                    <form className="card shadow-sm border-0 mb-4" onSubmit={handleDraft}>
+                        <div className="card-body">
+                            <h5 className="card-title mb-3">
+                                <i className="bi bi-magic me-2 text-primary"></i>
+                                Describe the task in plain language
+                            </h5>
+                            <div className="input-group">
+                                <input
+                                    className="form-control"
+                                    placeholder='e.g. "urgent: fix the checkout bug by friday"'
+                                    value={draftText}
+                                    onChange={(e) => setDraftText(e.target.value)}
+                                    maxLength={500}
+                                    required
+                                />
+                                <button className="btn btn-primary" type="submit" disabled={drafting}>
+                                    {drafting ? <span className="spinner-border spinner-border-sm" /> : 'Draft'}
+                                </button>
+                            </div>
+                            <div className="form-text">
+                                AI turns this into a title, priority, and due date you review before creating.
+                            </div>
+                        </div>
+                    </form>
+                )}
+
+                {showForm && (
+                    <TaskForm
+                        initialTask={draftedTask}
+                        isEditing={false}
+                        draftNote={draftNote}
+                        onSubmit={handleCreate}
+                        onCancel={draftedTask ? closeCreateForm : undefined}
+                        projects={projects}
+                    />
+                )}
                 {editingTask && (
                     <TaskForm
                         initialTask={editingTask}
