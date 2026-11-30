@@ -15,7 +15,7 @@ const PRIORITY_BADGE = { low: 'success', medium: 'warning', high: 'danger' };
 export default function Board() {
     const { isAdmin } = useAuth();
     const [projects, setProjects] = useState([]);
-    const [selectedProject, setSelectedProject] = useState(null);
+    const [selectedProject, setSelectedProject] = useState('all');
     const [tasks, setTasks] = useState([]);
     const [error, setError] = useState(null);
     const [newProjectName, setNewProjectName] = useState('');
@@ -26,22 +26,19 @@ export default function Board() {
         try {
             const result = await listProjects();
             setProjects(result);
-            if (result.length > 0 && selectedProject === null) {
-                setSelectedProject(result[0].id);
-            }
         } catch (err) {
             setError('Failed to load projects');
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const loadTasks = useCallback(async () => {
-        if (!selectedProject) return;
         try {
-            const result = await listTasks({ projectId: selectedProject, limit: 100 });
+            const result = await listTasks(
+                selectedProject === 'all' ? { limit: 100 } : { projectId: selectedProject, limit: 100 }
+            );
             setTasks(result.data);
         } catch (err) {
-            setError('Failed to load tasks for this project');
+            setError('Failed to load tasks');
         }
     }, [selectedProject]);
 
@@ -99,9 +96,10 @@ export default function Board() {
                 <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                     <select
                         className="form-select w-auto"
-                        value={selectedProject || ''}
-                        onChange={(e) => setSelectedProject(Number(e.target.value))}
+                        value={selectedProject}
+                        onChange={(e) => setSelectedProject(e.target.value === 'all' ? 'all' : Number(e.target.value))}
                     >
+                        <option value="all">All projects ({tasks.length})</option>
                         {projects.map((p) => (
                             <option key={p.id} value={p.id}>
                                 {p.name} ({p.task_count})
@@ -135,11 +133,15 @@ export default function Board() {
                     </form>
                 )}
 
-                {projects.length === 0 ? (
+                {projects.length === 0 && (
+                    <div className="alert alert-info">
+                        No projects yet.{isAdmin ? ' Create one above to organize tasks by project.' : ' Ask an admin to create one.'}
+                    </div>
+                )}
+
+                {tasks.length === 0 && projects.length > 0 ? (
                     <div className="card shadow-sm border-0">
-                        <div className="card-body text-center text-muted py-4">
-                            No projects yet.{isAdmin ? ' Create one above.' : ' Ask an admin to create one.'}
-                        </div>
+                        <div className="card-body text-center text-muted py-4">No tasks to show here yet.</div>
                     </div>
                 ) : (
                     <div className="row g-3">

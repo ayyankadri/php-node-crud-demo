@@ -15,3 +15,8 @@ export async function suggestTask(title, description) {
     const { data } = await client.post('/tasks/suggest.php', { title, description });
     return data;
 }
+
+export async function getAiBriefing() {
+    const { data } = await client.get('/ai/briefing.php');
+    return data;
+}
