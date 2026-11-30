@@ -77,3 +77,11 @@ Each entry: what the brief asked for, what was actually done, and why.
     concurrency logic to keep in sync with the first. The tradeoff: a drag that loses the
     version race gets the same generic 409 message as a form edit conflict, not a
     Kanban-specific one; acceptable for this scope.
+
+12. **UI library: Bootstrap 5, not Tailwind CSS.**
+    The brief's mandatory stack names Tailwind; the user explicitly asked for "better UI,
+    bootstrap and all" in this session. Bootstrap was used instead since that was the
+    direct, explicit instruction overriding the brief's default on this one point — same
+    pattern as decision 1 (an explicit, reasoned deviation, not a silent one). Swapping to
+    Tailwind later would mean re-authoring every page's classes; noted as a known
+    inconsistency with the brief, not hidden.

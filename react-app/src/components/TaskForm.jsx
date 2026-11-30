@@ -38,80 +38,125 @@ export default function TaskForm({ initialTask, onSubmit, onCancel, projects = [
     }
 
     return (
-        <form className="card" onSubmit={handleSubmit}>
-            <h3>{initialTask ? 'Edit task' : 'Add task'}</h3>
-            <label>Title</label>
-            <input value={form.title} onChange={(e) => handleChange('title', e.target.value)} required />
-            <label>Description</label>
-            <textarea value={form.description || ''} onChange={(e) => handleChange('description', e.target.value)} />
+        <form className="card shadow-sm border-0 mb-4" onSubmit={handleSubmit}>
+            <div className="card-body">
+                <h5 className="card-title mb-3">
+                    <i className={`bi ${initialTask ? 'bi-pencil-square' : 'bi-plus-circle'} me-2 text-primary`}></i>
+                    {initialTask ? 'Edit task' : 'Add task'}
+                </h5>
 
-            <button
-                type="button"
-                className="btn btn-ai"
-                onClick={handleSuggest}
-                disabled={suggesting || !form.title.trim()}
-            >
-                {suggesting ? 'Thinking...' : '✨ AI suggest priority'}
-            </button>
+                <div className="mb-3">
+                    <label className="form-label">Title</label>
+                    <input
+                        className="form-control"
+                        value={form.title}
+                        onChange={(e) => handleChange('title', e.target.value)}
+                        required
+                    />
+                </div>
+                <div className="mb-3">
+                    <label className="form-label">Description</label>
+                    <textarea
+                        className="form-control"
+                        rows={2}
+                        value={form.description || ''}
+                        onChange={(e) => handleChange('description', e.target.value)}
+                    />
+                </div>
 
-            {suggestion && (
-                <div className={`ai-suggestion ${suggestion.source === 'error' ? 'ai-suggestion-error' : ''}`}>
-                    {suggestion.source !== 'error' ? (
-                        <>
-                            Suggested <strong>{suggestion.priority}</strong> priority
-                            {suggestion.suggested_status === 'done' && (
-                                <> &mdash; this reads like it might already be <strong>done</strong></>
-                            )}
-                            . <em>{suggestion.rationale}</em>{' '}
-                            <span className="ai-source">({suggestion.source === 'claude' ? 'Claude' : 'heuristic'})</span>
-                        </>
+                <button
+                    type="button"
+                    className="btn btn-outline-primary mb-3"
+                    onClick={handleSuggest}
+                    disabled={suggesting || !form.title.trim()}
+                >
+                    {suggesting ? (
+                        <span className="spinner-border spinner-border-sm me-2" />
                     ) : (
-                        suggestion.rationale
+                        <i className="bi bi-stars me-2"></i>
+                    )}
+                    {suggesting ? 'Thinking...' : 'AI suggest priority'}
+                </button>
+
+                {suggestion && (
+                    <div
+                        className={`alert ${suggestion.source === 'error' ? 'alert-danger' : 'alert-info'} py-2 small`}
+                    >
+                        {suggestion.source !== 'error' ? (
+                            <>
+                                Suggested <strong className="text-capitalize">{suggestion.priority}</strong> priority
+                                {suggestion.suggested_status === 'done' && (
+                                    <>
+                                        {' '}
+                                        &mdash; this reads like it might already be <strong>done</strong>
+                                    </>
+                                )}
+                                . <em>{suggestion.rationale}</em>{' '}
+                                <span className="badge text-bg-secondary">
+                                    {suggestion.source === 'claude' ? 'Claude' : 'heuristic'}
+                                </span>
+                            </>
+                        ) : (
+                            suggestion.rationale
+                        )}
+                    </div>
+                )}
+
+                <div className="row g-3">
+                    <div className="col-md-3">
+                        <label className="form-label">Status</label>
+                        <select className="form-select" value={form.status} onChange={(e) => handleChange('status', e.target.value)}>
+                            <option value="todo">To do</option>
+                            <option value="in-progress">In progress</option>
+                            <option value="done">Done</option>
+                        </select>
+                    </div>
+                    <div className="col-md-3">
+                        <label className="form-label">Priority</label>
+                        <select className="form-select" value={form.priority} onChange={(e) => handleChange('priority', e.target.value)}>
+                            <option value="low">Low</option>
+                            <option value="medium">Medium</option>
+                            <option value="high">High</option>
+                        </select>
+                    </div>
+                    <div className="col-md-3">
+                        <label className="form-label">Due date</label>
+                        <input
+                            type="date"
+                            className="form-control"
+                            value={form.due_date || ''}
+                            onChange={(e) => handleChange('due_date', e.target.value)}
+                        />
+                    </div>
+                    <div className="col-md-3">
+                        <label className="form-label">Project</label>
+                        <select
+                            className="form-select"
+                            value={form.project_id || ''}
+                            onChange={(e) => handleChange('project_id', e.target.value)}
+                        >
+                            <option value="">(none)</option>
+                            {projects.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                    {p.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                </div>
+
+                <div className="mt-4 d-flex gap-2">
+                    <button className="btn btn-primary" type="submit">
+                        <i className="bi bi-check2 me-1"></i>
+                        {initialTask ? 'Update' : 'Create'}
+                    </button>
+                    {initialTask && (
+                        <button className="btn btn-outline-secondary" type="button" onClick={onCancel}>
+                            Cancel
+                        </button>
                     )}
                 </div>
-            )}
-
-            <div className="form-row">
-                <div>
-                    <label>Status</label>
-                    <select value={form.status} onChange={(e) => handleChange('status', e.target.value)}>
-                        <option value="todo">To do</option>
-                        <option value="in-progress">In progress</option>
-                        <option value="done">Done</option>
-                    </select>
-                </div>
-                <div>
-                    <label>Priority</label>
-                    <select value={form.priority} onChange={(e) => handleChange('priority', e.target.value)}>
-                        <option value="low">Low</option>
-                        <option value="medium">Medium</option>
-                        <option value="high">High</option>
-                    </select>
-                </div>
-                <div>
-                    <label>Due date</label>
-                    <input type="date" value={form.due_date || ''} onChange={(e) => handleChange('due_date', e.target.value)} />
-                </div>
-                <div>
-                    <label>Project</label>
-                    <select value={form.project_id || ''} onChange={(e) => handleChange('project_id', e.target.value)}>
-                        <option value="">(none)</option>
-                        {projects.map((p) => (
-                            <option key={p.id} value={p.id}>
-                                {p.name}
-                            </option>
-                        ))}
-                    </select>
-                </div>
             </div>
-            <button className="btn" type="submit">
-                {initialTask ? 'Update' : 'Create'}
-            </button>
-            {initialTask && (
-                <button className="btn btn-secondary" type="button" onClick={onCancel}>
-                    Cancel
-                </button>
-            )}
         </form>
     );
 }

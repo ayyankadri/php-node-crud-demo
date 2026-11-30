@@ -24,34 +24,55 @@ export default function Register() {
     }
 
     return (
-        <div className="auth-wrap">
-            <form className="card" onSubmit={handleSubmit}>
-                <h2>Create account</h2>
-                {error && <div className="alert alert-error">{error}</div>}
-                <label>Name</label>
-                <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-                <label>Email</label>
-                <input
-                    type="email"
-                    value={form.email}
-                    onChange={(e) => setForm({ ...form, email: e.target.value })}
-                    required
-                />
-                <label>Password (min 8 characters)</label>
-                <input
-                    type="password"
-                    minLength={8}
-                    value={form.password}
-                    onChange={(e) => setForm({ ...form, password: e.target.value })}
-                    required
-                />
-                <button className="btn" type="submit" disabled={loading}>
-                    {loading ? 'Creating...' : 'Register'}
-                </button>
-                <p className="hint">
-                    Already have an account? <Link to="/login">Sign in</Link>
-                </p>
-            </form>
+        <div className="min-vh-100 d-flex align-items-center justify-content-center bg-light">
+            <div className="card shadow-sm border-0" style={{ maxWidth: 400, width: '100%' }}>
+                <div className="card-body p-4">
+                    <div className="text-center mb-3">
+                        <i className="bi bi-person-plus-fill text-primary" style={{ fontSize: '2rem' }}></i>
+                        <h3 className="mt-2 mb-0">Create account</h3>
+                    </div>
+                    {error && <div className="alert alert-danger py-2">{error}</div>}
+                    <form onSubmit={handleSubmit}>
+                        <div className="mb-3">
+                            <label className="form-label">Name</label>
+                            <input
+                                className="form-control"
+                                value={form.name}
+                                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                                required
+                            />
+                        </div>
+                        <div className="mb-3">
+                            <label className="form-label">Email</label>
+                            <input
+                                type="email"
+                                className="form-control"
+                                value={form.email}
+                                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                                required
+                            />
+                        </div>
+                        <div className="mb-3">
+                            <label className="form-label">Password (min 8 characters)</label>
+                            <input
+                                type="password"
+                                className="form-control"
+                                minLength={8}
+                                value={form.password}
+                                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                                required
+                            />
+                        </div>
+                        <button className="btn btn-primary w-100" type="submit" disabled={loading}>
+                            {loading && <span className="spinner-border spinner-border-sm me-2" />}
+                            {loading ? 'Creating...' : 'Register'}
+                        </button>
+                    </form>
+                    <p className="text-center small mt-3 mb-0">
+                        Already have an account? <Link to="/login">Sign in</Link>
+                    </p>
+                </div>
+            </div>
         </div>
     );
 }

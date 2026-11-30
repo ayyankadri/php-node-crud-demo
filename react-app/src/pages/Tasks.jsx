@@ -1,14 +1,20 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
 import { listTasks, createTask, updateTask, deleteTask } from '../api/tasks';
 import { listProjects } from '../api/projects';
 import TaskForm from '../components/TaskForm';
+import Navbar from '../components/Navbar';
 
-const STATUS_LABELS = { todo: 'To do', 'in-progress': 'In progress', done: 'Done' };
+const STATUS_META = {
+    todo: { label: 'To do', badge: 'secondary' },
+    'in-progress': { label: 'In progress', badge: 'warning' },
+    done: { label: 'Done', badge: 'success' },
+};
+
+const PRIORITY_BADGE = { low: 'success', medium: 'warning', high: 'danger' };
 
 export default function Tasks() {
-    const { user, isAdmin, logout } = useAuth();
+    const { isAdmin } = useAuth();
     const [tasks, setTasks] = useState([]);
     const [pagination, setPagination] = useState({ page: 1, total_pages: 1, total: 0 });
     const [statusFilter, setStatusFilter] = useState('');
@@ -31,8 +37,7 @@ export default function Tasks() {
             setTasks(result.data);
             setPagination(result.pagination);
         } catch (err) {
-            const apiError = err.response?.data?.error;
-            setError((typeof apiError === 'string' ? apiError : apiError?.message) || 'Failed to load tasks');
+            setError(apiErrorMessage(err, 'Failed to load tasks'));
         } finally {
             setLoading(false);
         }
@@ -45,8 +50,10 @@ export default function Tasks() {
     function apiErrorMessage(err, fallback) {
         const error = err.response?.data?.error;
         if (!error) return fallback;
-        if (typeof error === 'string') return error; // back-compat with older envelope shape
-        const fieldText = error.fields ? ' (' + Object.entries(error.fields).map(([f, m]) => `${f} ${m}`).join(', ') + ')' : '';
+        if (typeof error === 'string') return error;
+        const fieldText = error.fields
+            ? ' (' + Object.entries(error.fields).filter(([, m]) => m).map(([f, m]) => `${f} ${m}`).join(', ') + ')'
+            : '';
         return (error.message || fallback) + fieldText;
     }
 
@@ -68,7 +75,7 @@ export default function Tasks() {
         } catch (err) {
             if (err.response?.status === 409) {
                 setError(apiErrorMessage(err, 'This task changed since you opened it.'));
-                load(); // refresh so the edit form (if reopened) picks up the latest version
+                load();
                 return;
             }
             setError(apiErrorMessage(err, 'Failed to update task'));
@@ -86,118 +93,132 @@ export default function Tasks() {
     }
 
     return (
-        <div className="container">
-            <nav className="navbar">
-                <strong>Task Manager</strong>
-                <div>
-                    <Link to="/board" className="nav-link">
-                        Board
-                    </Link>
-                    <Link to="/sprint" className="nav-link">
-                        Sprint &amp; Stats
-                    </Link>
-                    <span className="badge">{user.role}</span>
-                    <span style={{ margin: '0 10px' }}>{user.name}</span>
-                    <button className="btn btn-secondary" onClick={logout}>
-                        Logout
+        <>
+            <Navbar />
+            <div className="container pb-5">
+                {error && (
+                    <div className="alert alert-danger d-flex align-items-center" role="alert">
+                        <i className="bi bi-exclamation-triangle-fill me-2"></i>
+                        {error}
+                    </div>
+                )}
+
+                <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <select
+                        className="form-select w-auto"
+                        value={statusFilter}
+                        onChange={(e) => {
+                            setStatusFilter(e.target.value);
+                            setPage(1);
+                        }}
+                    >
+                        <option value="">All statuses</option>
+                        <option value="todo">To do</option>
+                        <option value="in-progress">In progress</option>
+                        <option value="done">Done</option>
+                    </select>
+                    <button className="btn btn-primary" onClick={() => setShowForm((v) => !v)}>
+                        <i className={`bi ${showForm ? 'bi-x-lg' : 'bi-plus-lg'} me-1`}></i>
+                        {showForm ? 'Close form' : 'Add task'}
                     </button>
                 </div>
-            </nav>
 
-            {error && <div className="alert alert-error">{error}</div>}
+                {showForm && <TaskForm onSubmit={handleCreate} projects={projects} />}
+                {editingTask && (
+                    <TaskForm
+                        initialTask={editingTask}
+                        onSubmit={handleUpdate}
+                        onCancel={() => setEditingTask(null)}
+                        projects={projects}
+                    />
+                )}
 
-            <div className="toolbar">
-                <select
-                    value={statusFilter}
-                    onChange={(e) => {
-                        setStatusFilter(e.target.value);
-                        setPage(1);
-                    }}
-                >
-                    <option value="">All statuses</option>
-                    <option value="todo">To do</option>
-                    <option value="in-progress">In progress</option>
-                    <option value="done">Done</option>
-                </select>
-                <button className="btn" onClick={() => setShowForm((v) => !v)}>
-                    {showForm ? 'Close form' : '+ Add task'}
-                </button>
-            </div>
-
-            {showForm && <TaskForm onSubmit={handleCreate} projects={projects} />}
-            {editingTask && (
-                <TaskForm
-                    initialTask={editingTask}
-                    onSubmit={handleUpdate}
-                    onCancel={() => setEditingTask(null)}
-                    projects={projects}
-                />
-            )}
-
-            {loading ? (
-                <p>Loading...</p>
-            ) : (
-                <div className="card">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Title</th>
-                                <th>Status</th>
-                                <th>Priority</th>
-                                <th>Due</th>
-                                {isAdmin && <th>Owner</th>}
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {tasks.map((t) => (
-                                <tr key={t.id}>
-                                    <td>
-                                        <strong>{t.title}</strong>
-                                        {t.description && <div className="muted">{t.description}</div>}
-                                    </td>
-                                    <td>
-                                        <span className={`pill pill-${t.status}`}>{STATUS_LABELS[t.status]}</span>
-                                    </td>
-                                    <td>{t.priority}</td>
-                                    <td>{t.due_date || '-'}</td>
-                                    {isAdmin && <td>{t.owner_name || '-'}</td>}
-                                    <td>
-                                        <button className="link" onClick={() => setEditingTask(t)}>
-                                            Edit
-                                        </button>
-                                        &nbsp;|&nbsp;
-                                        <button className="link link-danger" onClick={() => handleDelete(t.id)}>
-                                            Delete
-                                        </button>
-                                    </td>
-                                </tr>
-                            ))}
-                            {tasks.length === 0 && (
-                                <tr>
-                                    <td colSpan={isAdmin ? 6 : 5}>No tasks found.</td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-
-                    <div className="pagination">
-                        <button className="btn btn-secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                            Prev
-                        </button>
-                        <span>
-                            Page {pagination.page} of {pagination.total_pages || 1} ({pagination.total} total)
-                        </span>
-                        <button
-                            className="btn btn-secondary"
-                            disabled={page >= pagination.total_pages}
-                            onClick={() => setPage((p) => p + 1)}
-                        >
-                            Next
-                        </button>
+                {loading ? (
+                    <div className="text-center py-5">
+                        <div className="spinner-border text-primary" role="status" />
                     </div>
-                </div>
-            )}
-        </div>
+                ) : (
+                    <div className="card shadow-sm border-0">
+                        <div className="table-responsive">
+                            <table className="table table-hover align-middle mb-0">
+                                <thead className="table-light">
+                                    <tr>
+                                        <th>Title</th>
+                                        <th>Status</th>
+                                        <th>Priority</th>
+                                        <th>Due</th>
+                                        {isAdmin && <th>Owner</th>}
+                                        <th className="text-end">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {tasks.map((t) => (
+                                        <tr key={t.id}>
+                                            <td>
+                                                <div className="fw-semibold">{t.title}</div>
+                                                {t.description && <div className="text-muted small">{t.description}</div>}
+                                            </td>
+                                            <td>
+                                                <span className={`badge text-bg-${STATUS_META[t.status].badge}`}>
+                                                    {STATUS_META[t.status].label}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <span className={`badge text-bg-${PRIORITY_BADGE[t.priority]} text-capitalize`}>
+                                                    {t.priority}
+                                                </span>
+                                            </td>
+                                            <td className="text-muted small">{t.due_date || '—'}</td>
+                                            {isAdmin && <td className="text-muted small">{t.owner_name || '—'}</td>}
+                                            <td className="text-end">
+                                                <button
+                                                    className="btn btn-sm btn-outline-primary me-1"
+                                                    onClick={() => setEditingTask(t)}
+                                                >
+                                                    <i className="bi bi-pencil"></i>
+                                                </button>
+                                                <button
+                                                    className="btn btn-sm btn-outline-danger"
+                                                    onClick={() => handleDelete(t.id)}
+                                                >
+                                                    <i className="bi bi-trash"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                    {tasks.length === 0 && (
+                                        <tr>
+                                            <td colSpan={isAdmin ? 6 : 5} className="text-center text-muted py-4">
+                                                No tasks found.
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div className="d-flex align-items-center justify-content-center gap-3 py-3">
+                            <button
+                                className="btn btn-outline-secondary btn-sm"
+                                disabled={page <= 1}
+                                onClick={() => setPage((p) => p - 1)}
+                            >
+                                <i className="bi bi-chevron-left"></i> Prev
+                            </button>
+                            <span className="text-muted small">
+                                Page {pagination.page} of {pagination.total_pages || 1} ({pagination.total} total)
+                            </span>
+                            <button
+                                className="btn btn-outline-secondary btn-sm"
+                                disabled={page >= pagination.total_pages}
+                                onClick={() => setPage((p) => p + 1)}
+                            >
+                                Next <i className="bi bi-chevron-right"></i>
+                            </button>
+                        </div>
+                    </div>
+                )}
+            </div>
+        </>
     );
 }

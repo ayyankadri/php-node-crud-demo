@@ -26,24 +26,54 @@ export default function Login() {
     }
 
     return (
-        <div className="auth-wrap">
-            <form className="card" onSubmit={handleSubmit}>
-                <h2>Sign in</h2>
-                {error && <div className="alert alert-error">{error}</div>}
-                <label>Email</label>
-                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-                <label>Password</label>
-                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-                <button className="btn" type="submit" disabled={loading}>
-                    {loading ? 'Signing in...' : 'Sign in'}
-                </button>
-                <p className="hint">
-                    No account? <Link to="/register">Register</Link>
-                </p>
-                <p className="hint">
-                    Demo: <code>admin@demo.com</code> / <code>user@demo.com</code> &mdash; password <code>Password123!</code>
-                </p>
-            </form>
+        <div className="min-vh-100 d-flex align-items-center justify-content-center bg-light">
+            <div className="card shadow-sm border-0" style={{ maxWidth: 400, width: '100%' }}>
+                <div className="card-body p-4">
+                    <div className="text-center mb-3">
+                        <i className="bi bi-kanban-fill text-primary" style={{ fontSize: '2rem' }}></i>
+                        <h3 className="mt-2 mb-0">Sign in</h3>
+                        <p className="text-muted small">Task Manager</p>
+                    </div>
+                    {error && <div className="alert alert-danger py-2">{error}</div>}
+                    <form onSubmit={handleSubmit}>
+                        <div className="mb-3">
+                            <label className="form-label">Email</label>
+                            <input
+                                type="email"
+                                className="form-control"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                required
+                            />
+                        </div>
+                        <div className="mb-3">
+                            <label className="form-label">Password</label>
+                            <input
+                                type="password"
+                                className="form-control"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                required
+                            />
+                        </div>
+                        <button className="btn btn-primary w-100" type="submit" disabled={loading}>
+                            {loading ? (
+                                <span className="spinner-border spinner-border-sm me-2" />
+                            ) : (
+                                <i className="bi bi-box-arrow-in-right me-2"></i>
+                            )}
+                            {loading ? 'Signing in...' : 'Sign in'}
+                        </button>
+                    </form>
+                    <p className="text-center small mt-3 mb-0">
+                        No account? <Link to="/register">Register</Link>
+                    </p>
+                    <p className="text-center small text-muted mt-2 mb-0">
+                        Demo: <code>admin@demo.com</code> / <code>user@demo.com</code> &mdash; password{' '}
+                        <code>Password123!</code>
+                    </p>
+                </div>
+            </div>
         </div>
     );
 }
