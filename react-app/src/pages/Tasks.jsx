@@ -1,9 +1,12 @@
 import { useState, useEffect, useCallback, Fragment } from 'react';
 import { useAuth } from '../AuthContext';
-import { listTasks, createTask, updateTask, deleteTask, draftTask } from '../api/tasks';
+import { listTasks, createTask, updateTask, deleteTask, draftTask, getTask } from '../api/tasks';
 import { listProjects } from '../api/projects';
+import { listTags } from '../api/tags';
+import { listCustomFields } from '../api/customFields';
 import TaskForm from '../components/TaskForm';
 import TaskDetails from '../components/TaskDetails';
+import CustomFieldManager from '../components/CustomFieldManager';
 import Navbar from '../components/Navbar';
 
 const STATUS_META = {
@@ -31,9 +34,14 @@ export default function Tasks() {
     const [draftedTask, setDraftedTask] = useState(null);
     const [draftNote, setDraftNote] = useState(null);
     const [expandedId, setExpandedId] = useState(null);
+    const [allTags, setAllTags] = useState([]);
+    const [customFieldDefs, setCustomFieldDefs] = useState([]);
+    const [showFieldManager, setShowFieldManager] = useState(false);
 
     useEffect(() => {
         listProjects().then(setProjects).catch(() => {});
+        listTags().then(setAllTags).catch(() => {});
+        listCustomFields().then(setCustomFieldDefs).catch(() => {});
     }, []);
 
     const load = useCallback(async () => {
@@ -71,8 +79,18 @@ export default function Tasks() {
             setDraftedTask(null);
             setDraftNote(null);
             load();
+            listTags().then(setAllTags).catch(() => {});
         } catch (err) {
             setError(apiErrorMessage(err, 'Failed to create task'));
+        }
+    }
+
+    async function openEditForm(task) {
+        try {
+            const full = await getTask(task.id);
+            setEditingTask(full);
+        } catch (err) {
+            setError(apiErrorMessage(err, 'Failed to load task'));
         }
     }
 
@@ -114,6 +132,7 @@ export default function Tasks() {
             await updateTask(editingTask.id, task);
             setEditingTask(null);
             load();
+            listTags().then(setAllTags).catch(() => {});
         } catch (err) {
             if (err.response?.status === 409) {
                 setError(apiErrorMessage(err, 'This task changed since you opened it.'));
@@ -160,6 +179,15 @@ export default function Tasks() {
                         <option value="done">Done</option>
                     </select>
                     <div className="d-flex gap-2">
+                        {isAdmin && (
+                            <button
+                                className="btn btn-outline-secondary"
+                                onClick={() => setShowFieldManager((v) => !v)}
+                            >
+                                <i className="bi bi-ui-checks-grid me-1"></i>
+                                Custom fields
+                            </button>
+                        )}
                         <button
                             className="btn btn-outline-primary"
                             onClick={() => {
@@ -186,6 +214,13 @@ export default function Tasks() {
                         </button>
                     </div>
                 </div>
+
+                {showFieldManager && isAdmin && (
+                    <CustomFieldManager
+                        fields={customFieldDefs}
+                        onChanged={() => listCustomFields().then(setCustomFieldDefs).catch(() => {})}
+                    />
+                )}
 
                 {showDraftBox && (
                     <form className="card shadow-sm border-0 mb-4" onSubmit={handleDraft}>
@@ -222,6 +257,8 @@ export default function Tasks() {
                         onSubmit={handleCreate}
                         onCancel={draftedTask ? closeCreateForm : undefined}
                         projects={projects}
+                        allTags={allTags}
+                        customFieldDefs={customFieldDefs}
                     />
                 )}
                 {editingTask && (
@@ -230,6 +267,8 @@ export default function Tasks() {
                         onSubmit={handleUpdate}
                         onCancel={() => setEditingTask(null)}
                         projects={projects}
+                        allTags={allTags}
+                        customFieldDefs={customFieldDefs}
                     />
                 )}
 
@@ -278,6 +317,15 @@ export default function Tasks() {
                                                         )}
                                                     </div>
                                                     {t.description && <div className="text-muted small">{t.description}</div>}
+                                                    {t.tags?.length > 0 && (
+                                                        <div className="mt-1">
+                                                            {t.tags.map((tag) => (
+                                                                <span key={tag.id} className="badge rounded-pill text-bg-light border text-muted me-1">
+                                                                    #{tag.name}
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    )}
                                                 </td>
                                                 <td>
                                                     <span className={`badge text-bg-${STATUS_META[t.status].badge}`}>
@@ -294,7 +342,7 @@ export default function Tasks() {
                                                 <td className="text-end">
                                                     <button
                                                         className="btn btn-sm btn-outline-primary me-1"
-                                                        onClick={() => setEditingTask(t)}
+                                                        onClick={() => openEditForm(t)}
                                                     >
                                                         <i className="bi bi-pencil"></i>
                                                     </button>

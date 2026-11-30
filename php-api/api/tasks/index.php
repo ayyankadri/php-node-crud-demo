@@ -59,6 +59,96 @@ function fetch_subtasks(PDO $pdo, int $parentId): array
     return $stmt->fetchAll();
 }
 
+function fetch_tags(PDO $pdo, int $taskId): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT t.id, t.name FROM task_tags tt JOIN tags t ON t.id = tt.tag_id WHERE tt.task_id = ? ORDER BY t.name'
+    );
+    $stmt->execute([$taskId]);
+    return $stmt->fetchAll();
+}
+
+/** Find-or-create each tag name and replace the task's tag set with them. */
+function sync_tags(PDO $pdo, int $taskId, array $tagNames): void
+{
+    $names = array_values(array_unique(array_filter(
+        array_map(fn($n) => trim(mb_strtolower((string) $n)), $tagNames),
+        fn($n) => $n !== '' && mb_strlen($n) <= 50
+    )));
+
+    $tagIds = [];
+    foreach ($names as $name) {
+        try {
+            $ins = $pdo->prepare('INSERT INTO tags (name) VALUES (?)');
+            $ins->execute([$name]);
+            $tagIds[] = (int) $pdo->lastInsertId();
+        } catch (PDOException $e) {
+            $sel = $pdo->prepare('SELECT id FROM tags WHERE name = ?');
+            $sel->execute([$name]);
+            $row = $sel->fetch();
+            if ($row) {
+                $tagIds[] = (int) $row['id'];
+            }
+        }
+    }
+
+    $pdo->prepare('DELETE FROM task_tags WHERE task_id = ?')->execute([$taskId]);
+    if ($tagIds) {
+        $ins = $pdo->prepare('INSERT IGNORE INTO task_tags (task_id, tag_id) VALUES (?, ?)');
+        foreach ($tagIds as $tagId) {
+            $ins->execute([$taskId, $tagId]);
+        }
+    }
+}
+
+function fetch_custom_field_values(PDO $pdo, int $taskId): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT cfd.id AS field_id, cfd.name, cfd.type, cfd.options, cfv.value
+         FROM custom_field_definitions cfd
+         LEFT JOIN custom_field_values cfv ON cfv.field_id = cfd.id AND cfv.task_id = ?
+         ORDER BY cfd.id'
+    );
+    $stmt->execute([$taskId]);
+    $rows = $stmt->fetchAll();
+    foreach ($rows as &$r) {
+        $r['field_id'] = (int) $r['field_id'];
+        $r['options'] = $r['options'] ? json_decode($r['options'], true) : null;
+    }
+    unset($r);
+    return $rows;
+}
+
+/** $values is a {field_id: value} map (string keys from a decoded JSON object). */
+function sync_custom_fields(PDO $pdo, int $taskId, array $values): void
+{
+    foreach ($values as $fieldId => $value) {
+        $fieldId = (int) $fieldId;
+        $fieldStmt = $pdo->prepare('SELECT * FROM custom_field_definitions WHERE id = ?');
+        $fieldStmt->execute([$fieldId]);
+        $field = $fieldStmt->fetch();
+        if (!$field) {
+            continue; // Unknown field id — silently ignored rather than failing the whole save.
+        }
+
+        if ($field['type'] === 'select') {
+            $options = $field['options'] ? json_decode($field['options'], true) : [];
+            if (!in_array((string) $value, array_map('strval', $options), true)) {
+                continue; // Invalid option value — ignored, not saved.
+            }
+        }
+
+        if ($value === null || $value === '') {
+            $pdo->prepare('DELETE FROM custom_field_values WHERE task_id = ? AND field_id = ?')->execute([$taskId, $fieldId]);
+        } else {
+            $pdo->prepare(
+                'INSERT INTO custom_field_values (task_id, field_id, value) VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE value = VALUES(value)'
+            )->execute([$taskId, $fieldId, (string) $value]);
+        }
+    }
+}
+
 switch ($method) {
     case 'GET':
         if ($id !== null) {
@@ -67,6 +157,8 @@ switch ($method) {
             $task['subtasks'] = fetch_subtasks($pdo, $id);
             $task['dependencies'] = fetch_dependencies($pdo, $id);
             $task['blocked'] = count(fetch_incomplete_dependencies($pdo, $id)) > 0;
+            $task['tags'] = fetch_tags($pdo, $id);
+            $task['custom_fields'] = fetch_custom_field_values($pdo, $id);
             json_response(200, $task);
         }
 
@@ -151,6 +243,21 @@ switch ($method) {
             }
             foreach ($tasks as &$t) {
                 $t['subtask_count'] = $subtaskCounts[(int) $t['id']] ?? ['total' => 0, 'done' => 0];
+            }
+            unset($t);
+
+            // Attach tags in one query too, rather than N+1 per row.
+            $tagStmt = $pdo->prepare(
+                "SELECT tt.task_id, t.id, t.name FROM task_tags tt
+                 JOIN tags t ON t.id = tt.tag_id WHERE tt.task_id IN ({$placeholders}) ORDER BY t.name"
+            );
+            $tagStmt->execute($ids);
+            $tagsByTask = [];
+            foreach ($tagStmt->fetchAll() as $row) {
+                $tagsByTask[(int) $row['task_id']][] = ['id' => (int) $row['id'], 'name' => $row['name']];
+            }
+            foreach ($tasks as &$t) {
+                $t['tags'] = $tagsByTask[(int) $t['id']] ?? [];
             }
             unset($t);
         }
@@ -252,10 +359,19 @@ switch ($method) {
             }
         }
 
+        if (!empty($body['tags']) && is_array($body['tags'])) {
+            sync_tags($pdo, $newId, $body['tags']);
+        }
+        if (!empty($body['custom_fields']) && is_array($body['custom_fields'])) {
+            sync_custom_fields($pdo, $newId, $body['custom_fields']);
+        }
+
         $task = fetch_task_or_404($pdo, $newId);
         $task['subtasks'] = [];
         $task['dependencies'] = fetch_dependencies($pdo, $newId);
         $task['blocked'] = count(fetch_incomplete_dependencies($pdo, $newId)) > 0;
+        $task['tags'] = fetch_tags($pdo, $newId);
+        $task['custom_fields'] = fetch_custom_field_values($pdo, $newId);
         json_response(201, $task);
         break;
 
@@ -336,10 +452,19 @@ switch ($method) {
             error_response(409, 'conflict', 'This task was changed by someone else just now. Reload and try again.');
         }
 
+        if (array_key_exists('tags', $body) && is_array($body['tags'])) {
+            sync_tags($pdo, $id, $body['tags']);
+        }
+        if (array_key_exists('custom_fields', $body) && is_array($body['custom_fields'])) {
+            sync_custom_fields($pdo, $id, $body['custom_fields']);
+        }
+
         $updated = fetch_task_or_404($pdo, $id);
         $updated['subtasks'] = fetch_subtasks($pdo, $id);
         $updated['dependencies'] = fetch_dependencies($pdo, $id);
         $updated['blocked'] = count(fetch_incomplete_dependencies($pdo, $id)) > 0;
+        $updated['tags'] = fetch_tags($pdo, $id);
+        $updated['custom_fields'] = fetch_custom_field_values($pdo, $id);
         json_response(200, $updated);
         break;
 

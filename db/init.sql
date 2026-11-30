@@ -2,6 +2,7 @@
 -- + sprints (working sprint, stats) + AI suggestion feature support
 -- + projects (P03/P11 slice of the WorkOS 2027 brief: project grouping + Kanban board)
 -- + subtasks + dependencies (P10 slice: nested subtasks, dependency completion gate)
+-- + tags + custom fields (P10 slice continued)
 
 CREATE DATABASE IF NOT EXISTS taskmanager;
 USE taskmanager;
@@ -79,6 +80,43 @@ CREATE TABLE IF NOT EXISTS task_dependencies (
     KEY idx_dep_depends_on (depends_on_task_id)
 );
 
+CREATE TABLE IF NOT EXISTS tags (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(50) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_tags_name (name)
+);
+
+CREATE TABLE IF NOT EXISTS task_tags (
+    task_id INT NOT NULL,
+    tag_id INT NOT NULL,
+    PRIMARY KEY (task_id, tag_id),
+    CONSTRAINT fk_task_tags_task FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
+    CONSTRAINT fk_task_tags_tag FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE,
+    -- Supports "tasks with tag X" lookups
+    KEY idx_task_tags_tag (tag_id)
+);
+
+CREATE TABLE IF NOT EXISTS custom_field_definitions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    type ENUM('text', 'number', 'date', 'select') NOT NULL DEFAULT 'text',
+    options JSON DEFAULT NULL,
+    created_by INT DEFAULT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_custom_field_name (name),
+    CONSTRAINT fk_custom_field_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS custom_field_values (
+    task_id INT NOT NULL,
+    field_id INT NOT NULL,
+    value TEXT,
+    PRIMARY KEY (task_id, field_id),
+    CONSTRAINT fk_cfv_task FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
+    CONSTRAINT fk_cfv_field FOREIGN KEY (field_id) REFERENCES custom_field_definitions(id) ON DELETE CASCADE
+);
+
 -- Seed users (password for both = "Password123!", bcrypt hash generated with PHP password_hash())
 INSERT INTO users (name, email, password, role) VALUES
 ('Founder', 'admin@demo.com', '$2y$10$k7kypV5uMP9kOb3t6yz/f.16HieneijHo9toMq1HHdS1T80KEavxC', 'admin'),
@@ -108,3 +146,18 @@ INSERT INTO tasks (title, description, status, priority, user_id, sprint_id, pro
 
 INSERT INTO task_dependencies (task_id, depends_on_task_id) VALUES
 (4, 3);
+
+-- Seed tags + one custom field definition, with values on a couple of tasks,
+-- so the feature has real demo data rather than an empty state only.
+INSERT INTO tags (id, name) VALUES (1, 'backend'), (2, 'frontend'), (3, 'bug');
+
+INSERT INTO task_tags (task_id, tag_id) VALUES
+(3, 1), -- Build task list API: backend
+(4, 1); -- Write unit tests: backend
+
+INSERT INTO custom_field_definitions (id, name, type, options, created_by) VALUES
+(1, 'Effort (story points)', 'select', '["1", "2", "3", "5", "8"]', 1);
+
+INSERT INTO custom_field_values (task_id, field_id, value) VALUES
+(3, 1, '5'),
+(4, 1, '3');

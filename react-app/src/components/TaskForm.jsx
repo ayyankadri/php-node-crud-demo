@@ -3,14 +3,33 @@ import { suggestTask } from '../api/sprints';
 
 const emptyTask = { title: '', description: '', status: 'todo', priority: 'medium', due_date: '', project_id: '' };
 
-export default function TaskForm({ initialTask, onSubmit, onCancel, projects = [], isEditing, draftNote }) {
+export default function TaskForm({
+    initialTask,
+    onSubmit,
+    onCancel,
+    projects = [],
+    isEditing,
+    draftNote,
+    allTags = [],
+    customFieldDefs = [],
+}) {
     const editing = isEditing ?? Boolean(initialTask);
     const [form, setForm] = useState(emptyTask);
+    const [tagsText, setTagsText] = useState('');
+    const [customValues, setCustomValues] = useState({});
     const [suggestion, setSuggestion] = useState(null);
     const [suggesting, setSuggesting] = useState(false);
 
     useEffect(() => {
         setForm(initialTask ? { ...emptyTask, ...initialTask } : emptyTask);
+        setTagsText((initialTask?.tags || []).map((t) => t.name).join(', '));
+        const values = {};
+        for (const f of initialTask?.custom_fields || []) {
+            if (f.value !== null && f.value !== undefined) {
+                values[f.field_id] = f.value;
+            }
+        }
+        setCustomValues(values);
         setSuggestion(null);
     }, [initialTask]);
 
@@ -20,7 +39,11 @@ export default function TaskForm({ initialTask, onSubmit, onCancel, projects = [
 
     function handleSubmit(e) {
         e.preventDefault();
-        onSubmit(form);
+        const tags = tagsText
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean);
+        onSubmit({ ...form, tags, custom_fields: customValues });
     }
 
     async function handleSuggest() {
@@ -152,6 +175,57 @@ export default function TaskForm({ initialTask, onSubmit, onCancel, projects = [
                         </select>
                     </div>
                 </div>
+
+                <div className="row g-3 mt-1">
+                    <div className="col-md-6">
+                        <label className="form-label">
+                            Tags <span className="text-muted small">(comma-separated)</span>
+                        </label>
+                        <input
+                            className="form-control"
+                            list="existing-tags"
+                            placeholder="e.g. backend, bug"
+                            value={tagsText}
+                            onChange={(e) => setTagsText(e.target.value)}
+                        />
+                        <datalist id="existing-tags">
+                            {allTags.map((t) => (
+                                <option key={t.id} value={t.name} />
+                            ))}
+                        </datalist>
+                    </div>
+                </div>
+
+                {customFieldDefs.length > 0 && (
+                    <div className="row g-3 mt-1">
+                        {customFieldDefs.map((f) => (
+                            <div className="col-md-4" key={f.id}>
+                                <label className="form-label">{f.name}</label>
+                                {f.type === 'select' ? (
+                                    <select
+                                        className="form-select"
+                                        value={customValues[f.id] ?? ''}
+                                        onChange={(e) => setCustomValues((prev) => ({ ...prev, [f.id]: e.target.value }))}
+                                    >
+                                        <option value="">(none)</option>
+                                        {(f.options || []).map((opt) => (
+                                            <option key={opt} value={opt}>
+                                                {opt}
+                                            </option>
+                                        ))}
+                                    </select>
+                                ) : (
+                                    <input
+                                        className="form-control"
+                                        type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
+                                        value={customValues[f.id] ?? ''}
+                                        onChange={(e) => setCustomValues((prev) => ({ ...prev, [f.id]: e.target.value }))}
+                                    />
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                )}
 
                 <div className="mt-4 d-flex gap-2">
                     <button className="btn btn-primary" type="submit">
