@@ -4,6 +4,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Tasks from './pages/Tasks';
+import Sprint from './pages/Sprint';
 
 export default function App() {
     return (
@@ -17,6 +18,14 @@ export default function App() {
                         element={
                             <ProtectedRoute>
                                 <Tasks />
+                            </ProtectedRoute>
+                        }
+                    />
+                    <Route
+                        path="/sprint"
+                        element={
+                            <ProtectedRoute>
+                                <Sprint />
                             </ProtectedRoute>
                         }
                     />

@@ -119,8 +119,19 @@ switch ($method) {
             $ownerId = (int) $body['user_id'];
         }
 
+        // Default new tasks onto the sprint currently in progress, if any.
+        $sprintId = array_key_exists('sprint_id', $body) && $body['sprint_id'] !== ''
+            ? (int) $body['sprint_id']
+            : null;
+        if ($sprintId === null) {
+            $activeSprint = $pdo->query(
+                'SELECT id FROM sprints WHERE CURDATE() BETWEEN start_date AND end_date ORDER BY start_date DESC LIMIT 1'
+            )->fetch();
+            $sprintId = $activeSprint['id'] ?? null;
+        }
+
         $stmt = $pdo->prepare(
-            'INSERT INTO tasks (title, description, status, priority, due_date, user_id) VALUES (?, ?, ?, ?, ?, ?)'
+            'INSERT INTO tasks (title, description, status, priority, due_date, user_id, sprint_id) VALUES (?, ?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
             $title,
@@ -129,6 +140,7 @@ switch ($method) {
             $priority,
             empty($body['due_date']) ? null : $body['due_date'],
             $ownerId,
+            $sprintId,
         ]);
 
         $task = fetch_task_or_404($pdo, (int) $pdo->lastInsertId());

@@ -1,7 +1,8 @@
 # Task Manager — PHP / MySQL / React Developer Practical Assessment
 
 Submission for the GOQii PHP/MySQL/React Developer practical assessment (Tasks 1–3 core,
-Tasks 4–5 bonus attempted; Task 6 not attempted; Task 7 not attempted — see notes below).
+Tasks 4–5 and a lightweight Task 7 bonus attempted; Task 6 not attempted — see notes below).
+Also adds a working sprint board with completion stats for both roles, beyond the brief.
 
 ## Stack
 
@@ -26,8 +27,8 @@ docker compose up --build
 
 ### Demo accounts (password `Password123!` for all)
 
-- `admin@demo.com` — role `admin`, sees and manages every user's tasks
-- `user@demo.com` / `user2@demo.com` — role `user`, sees only their own tasks
+- `admin@demo.com` — **Founder**, role `admin`, sees and manages every user's tasks
+- `user@demo.com` — **Priya Natarajan**, role `user` · `user2@demo.com` — Second User, role `user`
 
 ## Task 1 — Full-stack CRUD (done)
 
@@ -87,6 +88,30 @@ equivalent schema/data). Notable differences from the PHP/MySQL version:
 Both stacks share the same `JWT_SECRET`, so a token issued by one API's `/login` would
 technically verify against the other — a deliberate illustration of JWT being
 stateless/portable, not something the UI relies on.
+
+## Sprint board & stats (beyond the brief)
+
+Tasks belong to a `sprint` (`db/init.sql`: `sprints` table, `tasks.sprint_id`, seeded with an
+active "Sprint 1" covering today's date). `GET /api/sprints/stats.php` returns a role-aware
+rollup: an admin gets the sprint-wide completion % plus a per-team-member breakdown; a
+regular user gets just their own completion %. Rendered at `/sprint` in the React app
+(`Sprint & Stats` nav link) with a progress bar per person.
+
+## Task 7 — AI agent feature (lightweight version attempted)
+
+`POST /api/tasks/suggest.php` (`php-api/includes/ai_suggest.php`) takes a task's title +
+description and returns a suggested `priority` and whether it reads as already done, with a
+one-line rationale — wired into the React "Add/Edit task" form as an **✨ AI suggest
+priority** button that pre-fills the Priority dropdown.
+
+- If `ANTHROPIC_API_KEY` is set (see `.env.example`), it calls the real Claude Messages API
+  with a short prompt asking for strict JSON (`{"priority", "looks_done", "rationale"}`) and
+  parses that response.
+- With no key configured, it falls back to a deterministic keyword heuristic (urgency words
+  like "urgent"/"critical"/"bug" → high priority; "minor"/"cleanup"/"docs" → low; "done"/
+  "completed" → marks it as possibly already finished) — so the feature works in the demo
+  without requiring a live API key, and the response always says which path (`"source":
+  "claude"` or `"heuristic"`) produced the suggestion.
 
 ## Task 6 — Cloud deployment (not attempted)
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
 import { listTasks, createTask, updateTask, deleteTask } from '../api/tasks';
 import TaskForm from '../components/TaskForm';
@@ -69,6 +70,9 @@ export default function Tasks() {
             <nav className="navbar">
                 <strong>Task Manager</strong>
                 <div>
+                    <Link to="/sprint" className="nav-link">
+                        Sprint &amp; Stats
+                    </Link>
                     <span className="badge">{user.role}</span>
                     <span style={{ margin: '0 10px' }}>{user.name}</span>
                     <button className="btn btn-secondary" onClick={logout}>

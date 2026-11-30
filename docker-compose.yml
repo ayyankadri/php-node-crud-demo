@@ -29,6 +29,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-root}
       DB_NAME: ${DB_NAME:-taskmanager}
       JWT_SECRET: ${JWT_SECRET:-change_this_secret_in_production}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       - "${PHP_API_PORT:-8080}:80"
 
